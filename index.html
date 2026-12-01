@@ -81,7 +81,10 @@ dialog::backdrop{background:#0008}
 .ht{height:10px;background:var(--bg);border-radius:5px;overflow:hidden}.ht i{display:block;height:100%;background:var(--ac);border-radius:0 4px 4px 0}.hv{color:var(--mu);white-space:nowrap;font-size:12px}
 .mini{height:5px;background:var(--bg);border-radius:3px;overflow:hidden;margin-bottom:2px}.mini i{display:block;height:100%;background:var(--ac)}
 .ins li{display:flex;gap:10px}.ins .ic{flex:none;width:1.6em;text-align:center}
-.goalsel{max-width:220px}.draft{white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:8px;padding:10px;margin-top:6px;max-height:420px;overflow:auto}
+.goalsel{max-width:220px}.draft{white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:8px;padding:10px;margin-top:6px}.draft.peek{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 60%,transparent)}
+dialog.reader{width:100%;max-width:860px;height:calc(100% - 16px);max-height:none}dialog.reader .frm{height:100%;box-sizing:border-box;grid-template-rows:auto minmax(0,1fr) auto;padding:12px 14px}
+.rd{overflow:auto;-webkit-overflow-scrolling:touch;font-size:16px;line-height:1.65;padding-right:4px}.rd h2{font-size:20px;margin:14px 0 6px}.rd h3{font-size:17px;margin:14px 0 4px}.rd h4{font-size:15px;margin:10px 0 2px}.rd ul,.rd ol{padding-left:22px;margin:4px 0}.rd p{margin:6px 0}.rd hr{border:0;border-top:1px solid var(--ln);margin:12px 0}
+@media (max-width:640px){dialog.reader{height:100%;width:100%;max-width:100%;border-radius:0;margin:0}}
 .gb{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap;vertical-align:1px}
 .tier h3{font-size:15px;margin:0 0 8px}.tier{background:var(--bg);border-radius:12px;padding:12px}.yrow{margin:8px 0}.yrow .meter{margin:3px 0}
 .guide h2{margin-top:6px}.guide h3{margin:16px 0 6px}.guide li{margin:4px 0}.guide table td,.guide table th{font-size:13px}
@@ -113,7 +116,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = n => (n == null || n === '' || isNaN(n)) ? '–' : Number(n).toLocaleString('vi-VN');
 const nk = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' tr' : n >= 1e4 ? Math.round(n / 1e3) + ' N' : nf(n); };
-const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-01 20:20';
+const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-01 20:48';
 let D = null, DEMO = false, CONN = null;
 const STATUS = [['y-tuong','Ý tưởng'],['nghien-cuu','Nghiên cứu'],['kich-ban','Kịch bản'],['giong','Giọng đọc'],['video','Dựng video'],['cho-dang','Chờ đăng'],['da-dang','Đã đăng'],['luu-tru','Lưu trữ']];
 const STN = Object.fromEntries(STATUS);
@@ -420,6 +423,8 @@ document.addEventListener('click', e => {
   else if (act.startsWith('ai-')) aiAction(act);
   else if (act.startsWith('ya-')) yaAction(act, a);
   else if (act === 'idea-draft') draftIdeaUI(a.dataset.id);
+  else if (act === 'idea-read') { const i = IDEAS.find(x => x.id === a.dataset.id); if (i) openReader(i); }
+  else if (act === 'rd-share' || act === 'rd-txt' || act === 'rd-copy') readerAction(act);
   else if (act === 'idea-copy') { const i = IDEAS.find(x => x.id === a.dataset.id); if (i) copyText(i.draft || ''); }
   else if (act === 'idea-done') setIdeaStatus(a.dataset.id, 'da-chuyen');
   else if (act === 'idea-tab') { const was = IDEA_TAB; IDEA_TAB = a.dataset.s; if (!DEMO && (IDEA_TAB === 'bo' || was === 'bo')) IDEAS = null; render(); }
@@ -559,7 +564,8 @@ function ideaCard(i) {
     '<div class="s">' + (c ? '<span class="pill" style="border-color:' + esc(c.color) + '">' + esc(c.name) + '</span> ' + (p && p.name ? esc(p.name) + ' · ' : '') : '<span class="pill">Chưa rõ kênh</span> ') + FMT[i.format] + ' · ' + (KIND[i.kind] || '') + '</div>' +
     (i.reason ? '<div class="s mu" style="margin-top:4px">' + esc(i.reason) + '</div>' : '') +
     ((i.outline || []).length ? '<ul class="s" style="margin:6px 0 0 18px;padding:0">' + i.outline.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
-    (i.draft ? '<details class="s" style="margin-top:6px" open><summary class="b">✍ Bản nháp (' + esc(GOALN[i.goal] || '') + ') <button type="button" class="btn sm" data-act="idea-copy" data-id="' + esc(i.id) + '">📋 Sao chép</button></summary><div class="draft">' + esc(i.draft) + '</div></details>' : '') +
+    (i.draft ? '<div class="s" style="margin-top:8px"><b>✍ Bản nháp – ' + esc(GOALN[i.goal] || '') + '</b> <span class="mu">(' + nf(i.draft.length) + ' ký tự)</span><div class="draft peek">' + esc(i.draft.slice(0, 420)) + (i.draft.length > 420 ? '…' : '') + '</div>' +
+      '<div class="row" style="margin-top:6px"><button type="button" class="btn sm pri" data-act="idea-read" data-id="' + esc(i.id) + '">📖 Đọc toàn bộ</button><button type="button" class="btn sm" data-act="idea-copy" data-id="' + esc(i.id) + '">📋 Sao chép</button></div></div>' : '') +
     (i.text ? '<details class="s" style="margin-top:6px"><summary class="mu">Nội dung gốc</summary><div class="pre">' + esc(i.text) + '</div></details>' : '') +
     ((i.images || []).length ? '<div class="thumbs">' + i.images.map(im => (im.url ? '<a href="' + esc(im.url) + '" target="_blank" rel="noopener">' : '<span>') + (im.thumb ? '<img src="' + esc(im.thumb) + '" alt="">' : '🖼') + (im.url ? '</a>' : '</span>')).join('') + '</div>' : '') +
     ((i.links || []).length ? '<ul class="list s" style="margin-top:6px">' + i.links.map(l => '<li><a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title || l.url.replace(/^https?:\/\//, '').slice(0, 60)) + '</a>' + (l.desc ? '<div class="mu">' + esc(l.desc.slice(0, 140)) + '</div>' : '') + '</li>').join('') + '</ul>' : '') +
@@ -904,8 +910,9 @@ function yppData(k) {
   if (YA && YA.types) {
     const T = YA.types.filter(r => r[0] === k);
     if (T.length) {
-      out.wh = sum(T.filter(r => r[1] === '365' && r[2] !== 'SHORTS'), r => r[4]) / 60;
-      out.sv = sum(T.filter(r => r[1] === '90' && r[2] === 'SHORTS'), r => r[3]);
+      const isS = r => String(r[2]).toUpperCase() === 'SHORTS';
+      out.wh = sum(T.filter(r => r[1] === '365' && !isS(r)), r => r[4]) / 60;
+      out.sv = sum(T.filter(r => r[1] === '90' && isS(r)), r => r[3]);
       out.src.push('YouTube Analytics (theo loại nội dung)');
     }
   }
@@ -994,6 +1001,39 @@ function vGuide(sub) {
   }[sub];
   return '<h1>Hướng dẫn</h1><div class="row" style="margin-bottom:10px">' + HD.map(([id, n]) => '<a class="btn sm' + (id === sub ? ' pri' : '') + '" style="text-decoration:none" href="#huong-dan/' + id + '">' + n + '</a>').join('') + '</div><div class="card guide">' + body + '</div>';
 }
+
+// ---------- ĐỌC BẢN NHÁP TOÀN MÀN HÌNH ----------
+let RD = null;
+function mdLite(t) { // markdown tối giản: tiêu đề, gạch đầu dòng, số thứ tự, đậm, kẻ ngang
+  const inl = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
+  let h = '', list = '';
+  const close = () => { if (list) { h += '</' + list + '>'; list = ''; } };
+  String(t).split('\n').forEach(l => {
+    let m;
+    if ((m = l.match(/^\s*(#{1,4})\s+(.*)/))) { close(); const n = Math.min(4, m[1].length + 1); h += '<h' + n + '>' + inl(m[2]) + '</h' + n + '>'; }
+    else if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { close(); h += '<hr>'; }
+    else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { if (list !== 'ul') { close(); h += '<ul>'; list = 'ul'; } h += '<li>' + inl(m[1]) + '</li>'; }
+    else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { close(); h += '<ol>'; list = 'ol'; } h += '<li>' + inl(m[1]) + '</li>'; }
+    else if (!l.trim()) close();
+    else { close(); h += '<p>' + inl(l) + '</p>'; }
+  });
+  close(); return h;
+}
+function openReader(i) {
+  RD = i; const f = $('#frm'), d = $('#dlg');
+  f.innerHTML = '<div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:16px">' + esc(i.title || 'Bản nháp') + '</b><button class="btn sm" value="cancel" formnovalidate>✕ Đóng</button></div>' +
+    '<div class="rd">' + mdLite(i.draft || '') + '</div>' +
+    '<div class="row" style="justify-content:flex-end;border-top:1px solid var(--ln);padding-top:8px"><button type="button" class="btn sm" data-act="rd-copy">📋 Sao chép</button>' +
+    (navigator.share ? '<button type="button" class="btn sm" data-act="rd-share">↗ Chia sẻ</button>' : '') + '<button type="button" class="btn sm" data-act="rd-txt">⬇ Tải .txt</button></div>';
+  f.onsubmit = null; d.classList.add('reader'); d.showModal(); f.querySelector('.rd').scrollTop = 0;
+}
+function readerAction(act) {
+  if (!RD) return; const t = RD.draft || '', name = (RD.id || 'ban-nhap') + '-' + slug(RD.title || 'ban-nhap') + '.txt';
+  if (act === 'rd-copy') copyText(t);
+  if (act === 'rd-share') navigator.share({title: RD.title || 'Bản nháp', text: t}).catch(() => {});
+  if (act === 'rd-txt') { const u = URL.createObjectURL(new Blob([t], {type: 'text/plain;charset=utf-8'})), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+}
+$('#dlg').addEventListener('close', () => $('#dlg').classList.remove('reader'));
 $('#btnAdd').onclick = () => topicForm();
 $('#btnRefresh').onclick = async () => {
   if (DEMO) return toast('Kết nối Google Sheet để lấy số liệu thật.');

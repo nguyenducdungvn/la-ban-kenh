@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  LA BÀN KÊNH (LBK) – MÃ NGUỒN MỘT FILE cho Google Apps Script · bản 2026-12-01-2020
+ *  LA BÀN KÊNH (LBK) – MÃ NGUỒN MỘT FILE cho Google Apps Script · bản 2026-12-01-2048
  *  Ứng dụng: https://lbk.gieomamsuckhoe.com · Dự án RIÊNG, không dùng chung với MYT/QSK.
  * ============================================================================
  *  1. Tài khoản Google sở hữu các kênh › Google Sheet mới "LBK · La Bàn Kênh – Dữ liệu"
@@ -417,7 +417,7 @@ const IDEA_GOALS = { 'video-dai': 'Kịch bản YouTube (video dài)', 'shorts':
   'ung-dung': 'Tạo ứng dụng / công cụ', 'bai-hat': 'Sáng tác bài hát', 'khoa-hoc': 'Bài giảng / đào tạo', 'ghi-chu': 'Ghi chú / tư liệu' };
 
 // Nhờ AI phân loại (nếu đã nhập key). goal: loại anh chọn ('' = tự xác định). Trả null nếu chưa có key.
-function aiClassify_(text, meta, imagesB64, goal) {
+function aiClassify_(text, meta, imagesB64, goal, fb) {
   if (!hasAi_()) return null;
   const chans = rows_('channels'), pils = rows_('pillars'), tops = rows_('topics');
   const ctx = chans.map(c => {
@@ -432,12 +432,14 @@ function aiClassify_(text, meta, imagesB64, goal) {
     (meta.length ? 'ĐƯỜNG DẪN KÈM THEO:\n' + meta.map(m => '- ' + m.url + ' | ' + m.title + ' | ' + m.desc).join('\n') + '\n' : '') +
     (imagesB64.length ? 'Có ' + imagesB64.length + ' ảnh đính kèm (xem ảnh).\n' : '') +
     '\nLOẠI VIỆC (goal): ' + goals + '.\n' + (goal && IDEA_GOALS[goal] ? 'Chủ kênh ĐÃ CHỌN loại: ' + goal + ' – giữ nguyên.\n' : 'Hãy tự xác định goal hợp nhất.\n') +
-    'YÊU CẦU: chọn MỘT kênh và MỘT trụ cột hợp nhất (pillar_id phải thuộc kênh đó). Tôn trọng định hướng kênh (kênh sức khoẻ cần bằng chứng, không cho liều thuốc/vi chất). ' +
+    'YÊU CẦU: chọn MỘT kênh và MỘT trụ cột hợp nhất. "key" BẮT BUỘC là đúng một mã kênh trong danh sách: ' + chans.map(c => c.key).join(', ') + ' (mã ngắn, không phải tiêu đề); nếu ý tưởng không hợp kênh có định hướng nào thì chọn kênh tự do' + (chans.filter(c => c.mode === 'tu-do').map(c => ' (' + c.key + ')').join('') || '') + '. pillar_id phải thuộc kênh đó. Tôn trọng định hướng kênh (kênh sức khoẻ cần bằng chứng, không cho liều thuốc/vi chất). ' +
     'format "dai" hoặc "shorts"; kind "ca-hai" nếu nên làm cả bài web lẫn video (chỉ khi kênh có trang web), "video" hoặc "bai-web". ' +
     'Tiêu đề tiếng Việt tự nhiên, rõ lợi ích, ≤ 90 ký tự, không giật tít. Dàn ý 3–6 ý ngắn. Nếu gần trùng chủ đề đã có thì ghi mã vào duplicate_of. Lý do ≤ 2 câu. confidence 0–1.\n' +
     'Mẫu JSON: {"goal":"video-dai","key":"","pillar_id":"","format":"dai","kind":"ca-hai","title":"","outline":[""],"reason":"","confidence":0.8,"duplicate_of":""}';
   const a = aiJson_(prompt, imagesB64, 1200);
-  const ch = chans.find(c => c.key === a.key); if (!ch) throw new Error('AI trả kênh không có: ' + a.key);
+  let bad = '';
+  if (!chans.some(c => c.key === a.key)) { bad = ' (AI ghi mã kênh không hợp lệ "' + String(a.key).slice(0, 30) + '" – giữ kênh theo luật.)'; a.key = (fb && fb.key) || (chans.find(c => c.mode === 'tu-do') || chans[0]).key; a.pillar_id = (fb && fb.key === a.key) ? fb.pillar_id : a.pillar_id; }
+  const ch = chans.find(c => c.key === a.key);
   const P = pils.filter(p => p.key === a.key);
   return {
     goal: goal && IDEA_GOALS[goal] ? goal : (IDEA_GOALS[a.goal] ? a.goal : 'video-dai'),
@@ -445,7 +447,7 @@ function aiClassify_(text, meta, imagesB64, goal) {
     format: a.format === 'shorts' ? 'shorts' : 'dai',
     kind: IDEA_KINDS.indexOf(a.kind) >= 0 ? (a.kind !== 'video' && !ch.website ? 'video' : a.kind) : (ch.website ? 'ca-hai' : 'video'),
     title: String(a.title || '').slice(0, 120), outline: (a.outline || []).slice(0, 8).map(x => String(x).slice(0, 200)),
-    reason: String(a.reason || '').slice(0, 400) + (a.duplicate_of ? ' ⚠ Gần trùng ' + a.duplicate_of + '.' : ''),
+    reason: String(a.reason || '').slice(0, 400) + (a.duplicate_of ? ' ⚠ Gần trùng ' + a.duplicate_of + '.' : '') + bad,
     confidence: Math.max(0, Math.min(1, +a.confidence || 0.6)), by: 'ai'
   };
 }
@@ -470,7 +472,9 @@ function draftIdea(id) {
     '\nÝ tưởng: ' + r0.title + '\nNội dung gốc: """' + String(r0.text || '').slice(0, 3000) + '"""' + (outline.length ? '\nDàn ý: ' + outline.join(' / ') : '') +
     (meta.length ? '\nNguồn kèm: ' + meta.map(m => m.title + ' ' + m.url).join(' ; ') : '') +
     '\n\nHãy soạn ' + how + '\nViết tiếng Việt tự nhiên, đúng giọng kênh, không bịa số liệu/nghiên cứu; chỗ cần số liệu thì ghi [cần nguồn]. Trình bày bằng tiêu đề và gạch đầu dòng, không dùng bảng.';
-  const draft = aiCall_(prompt, [], { max_tokens: 3000 }).slice(0, 45000);
+  let draft = aiCall_(prompt, [], { max_tokens: 8000, cont: 2 });
+  if (AI_TRUNC_) draft += '\n\n[… bản nháp dài quá giới hạn nên bị cắt ở đây – bấm "Soạn lại" hoặc chọn model khác]';
+  draft = draft.slice(0, 45000);
   return withLock_(() => {
     const list = rows_('ideas'), r = list.find(x => x.id === id);
     r.draft = draft; r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
@@ -496,7 +500,7 @@ function addIdea(o) {
   // 3) phân loại: AI nếu có key, không thì giữ đề xuất theo luật từ ứng dụng
   let s = Object.assign({ goal: 'video-dai', key: '', pillar_id: '', format: 'dai', kind: 'video', title: '', reason: '', confidence: 0, outline: [] }, o.sug || {}, { by: 'luat' });
   if (o.goal && IDEA_GOALS[o.goal]) s.goal = o.goal;
-  try { const a = aiClassify_(text, meta, imgs.map(x => x.b64), o.goal); if (a) s = a; } catch (e) { s.reason = (s.reason ? s.reason + ' ' : '') + '(AI chưa chạy được: ' + String(e.message).slice(0, 120) + ')'; }
+  try { const a = aiClassify_(text, meta, imgs.map(x => x.b64), o.goal, o.sug); if (a) s = a; } catch (e) { s.reason = (s.reason ? s.reason + ' ' : '') + '(AI chưa chạy được: ' + String(e.message).slice(0, 120) + ')'; }
   if (!s.title) s.title = ((meta[0] || {}).title || text.split('\n')[0] || 'Ý tưởng có ảnh').slice(0, 90);
   return withLock_(() => {
     ideaSheet_();
@@ -528,7 +532,7 @@ function reclassifyIdea(id) {
   let imgs = []; try { imgs = JSON.parse(r0.images || '[]'); } catch (e) { }
   const b64 = imgs.slice(0, 3).map(im => { try { return Utilities.base64Encode(DriveApp.getFileById(im.id).getBlob().getBytes()); } catch (e) { return null; } }).filter(Boolean);
   let meta = []; try { meta = JSON.parse(r0.links || '[]'); } catch (e) { }
-  const a = aiClassify_(r0.text, meta, b64, r0.goal);
+  const a = aiClassify_(r0.text, meta, b64, r0.goal, { key: r0.key, pillar_id: r0.pillar_id });
   return withLock_(() => {
     const list = rows_('ideas'), r = list.find(x => x.id === id);
     Object.assign(r, { goal: a.goal, key: a.key, pillar_id: a.pillar_id, format: a.format, kind: a.kind, title: a.title, outline: JSON.stringify(a.outline), reason: a.reason, confidence: a.confidence, by: 'ai', updated: new Date() });
@@ -607,25 +611,35 @@ function aiCall_(prompt, imagesB64, opts) {
   let r, j;
   if (p === 'claude') {
     const content = imagesB64.map(b => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b } })).concat([{ type: 'text', text: prompt }]);
-    r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      payload: JSON.stringify({ model: model, max_tokens: opts.max_tokens || 1500, messages: [{ role: 'user', content: content }] })
-    });
-    j = JSON.parse(r.getContentText() || '{}');
-    if (j.error || r.getResponseCode() >= 400) throw new Error(aiErr_(r.getResponseCode(), (j.error && j.error.message) || ''));
-    return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+    let out = '', left = opts.cont || 0; AI_TRUNC_ = false;
+    while (true) { // bản dài: nếu AI dừng vì hết độ dài thì nhờ viết tiếp (tối đa opts.cont lần)
+      const msgs = [{ role: 'user', content: content }];
+      if (out) msgs.push({ role: 'assistant', content: out.replace(/\s+$/, '') }, { role: 'user', content: 'Viết tiếp đúng từ chỗ vừa dừng, không lặp lại phần đã viết, không mở đầu lại.' });
+      r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+        method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+        payload: JSON.stringify({ model: model, max_tokens: opts.max_tokens || 1500, messages: msgs })
+      });
+      j = JSON.parse(r.getContentText() || '{}');
+      if (j.error || r.getResponseCode() >= 400) { if (out) { AI_TRUNC_ = true; return out; } throw new Error(aiErr_(r.getResponseCode(), (j.error && j.error.message) || '')); }
+      out = (out ? out.replace(/\s+$/, '') + '\n' : '') + (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+      if (j.stop_reason !== 'max_tokens') return out;
+      if (left-- <= 0) { AI_TRUNC_ = true; return out; }
+    }
   }
   const parts = [{ text: prompt }].concat(imagesB64.map(b => ({ inline_data: { mime_type: 'image/jpeg', data: b } })));
   const gc = { temperature: 0.3, maxOutputTokens: opts.max_tokens || 1500 }; if (opts.json) gc.responseMimeType = 'application/json';
+  AI_TRUNC_ = false;
   r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
     payload: JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: gc })
   });
   j = JSON.parse(r.getContentText() || '{}');
   if (j.error) throw new Error(aiErr_(r.getResponseCode(), j.error.message || ''));
-  return (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(x => x.text || '').join('');
+  const cand = (j.candidates || [])[0] || {}; AI_TRUNC_ = cand.finishReason === 'MAX_TOKENS';
+  return (cand.content || { parts: [] }).parts.map(x => x.text || '').join('');
 }
+var AI_TRUNC_ = false; // true nếu lần gọi AI gần nhất bị cắt vì giới hạn độ dài
 
 function aiErr_(code, msg) {
   const m = String(msg || '');
