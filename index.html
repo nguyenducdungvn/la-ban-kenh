@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>La Bàn Kênh · Giữ hướng cho kênh YouTube</title>
+<meta name="description" content="La Bàn Kênh – trợ thủ của chủ kênh YouTube: trụ cột nội dung, kho chủ đề, lịch đăng, liên kết video ↔ bài web và sức khỏe kênh.">
+<meta name="theme-color" content="#2f4fd8">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="La Bàn Kênh">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{--ac:#2f4fd8;--ac2:#14256b;--gold:#ff9f1c;--bg:#f3f5fb;--card:#fff;--tx:#18203a;--mu:#5d6684;--ln:#e1e5f0;--ok:#11875d;--warn:#c27c0e;--bad:#c0392b;--r:14px}
+@media (prefers-color-scheme:dark){:root{--ac:#8da2ff;--ac2:#c9d3ff;--bg:#0e1222;--card:#171c31;--tx:#e8ebf7;--mu:#a1a9c6;--ln:#2a3150}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+a{color:var(--ac)}button,input,select,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--ln)}
+.top{display:flex;align-items:center;gap:12px;max-width:1180px;margin:auto;padding:10px 16px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;margin-right:auto}
+.brand b{display:block;font-size:17px}.brand small{color:var(--mu);font-size:12px}
+nav{display:flex;gap:4px;overflow-x:auto;max-width:1180px;margin:auto;padding:0 12px 8px}
+nav a{flex:none;padding:7px 12px;border-radius:999px;text-decoration:none;color:var(--mu);font-weight:600;font-size:14px}
+nav a.on{background:var(--ac);color:#fff}
+main{max-width:1180px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:var(--r);padding:16px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.grid2{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr))}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mu{color:var(--mu)}.s{font-size:13px}.b{font-weight:700}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:0 0 10px}h3{font-size:15px;margin:0 0 6px}
+.btn{border:1px solid var(--ln);background:var(--card);border-radius:10px;padding:7px 12px;cursor:pointer;font-weight:600}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}.btn.sm{padding:4px 9px;font-size:13px}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--bg);border:1px solid var(--ln)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.ch-head{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.ch-head .av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;flex:none}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+.kpi{background:var(--bg);border-radius:10px;padding:7px 8px}.kpi b{display:block;font-size:18px}.kpi span{font-size:12px;color:var(--mu)}
+.bar{display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--bg)}
+.bar i{display:block;height:100%}
+.meter{height:8px;border-radius:6px;background:var(--bg);overflow:hidden}.meter i{display:block;height:100%;background:var(--ok)}
+.warn{color:var(--warn)}.bad{color:var(--bad)}.ok{color:var(--ok)}
+.note{border-left:4px solid var(--gold);background:color-mix(in srgb,var(--gold) 10%,var(--card));padding:10px 12px;border-radius:8px;margin:10px 0}
+.list{list-style:none;padding:0;margin:0}.list li{padding:7px 0;border-top:1px solid var(--ln)}.list li:first-child{border-top:0}
+.kan{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(220px,1fr);gap:10px;overflow-x:auto;padding-bottom:8px}
+.col{background:var(--bg);border-radius:12px;padding:8px;min-height:120px}
+.col h3{display:flex;justify-content:space-between;font-size:13px;color:var(--mu);text-transform:uppercase;letter-spacing:.03em}
+.tc{background:var(--card);border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:10px;padding:8px 9px;margin:6px 0;cursor:pointer}
+.tc .t{font-weight:600;font-size:14px}.tc .m{font-size:12px;color:var(--mu);display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 6px;border-top:1px solid var(--ln);vertical-align:top}
+th{font-size:12px;color:var(--mu);font-weight:600}
+tr[data-vid] select{max-width:170px}tr[data-vid] td:first-child{min-width:240px}
+td.n,th.n{text-align:right;white-space:nowrap}
+.tbl{overflow-x:auto}
+dialog{border:0;border-radius:16px;padding:0;max-width:560px;width:calc(100% - 24px);background:var(--card);color:var(--tx)}
+dialog::backdrop{background:#0008}
+.frm{padding:18px;display:grid;gap:10px}.frm label{display:grid;gap:4px;font-size:13px;color:var(--mu);font-weight:600}
+.frm input,.frm select,.frm textarea{border:1px solid var(--ln);border-radius:9px;padding:8px;background:var(--bg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--tx);color:var(--card);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none;z-index:20;max-width:90%}
+.toast.on{opacity:1}
+.week{margin-bottom:14px}.week h3{color:var(--mu);font-size:13px}
+.cal-i{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--ln)}
+.demo{background:#fff4d6;color:#6b4a00;text-align:center;padding:6px;font-size:13px}
+@media (max-width:640px){.brand small{display:none}.top .btn{padding:6px 9px}.kpis{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}main{padding:12px}}
+</style>
+</head>
+<body>
+<div class="demo" id="demoBar" hidden>Đang xem <b>dữ liệu mẫu</b> (kế hoạch khởi đầu 4 kênh). Thay đổi chỉ thử trên trang. <a href="#ket-noi">Kết nối Google Sheet</a></div>
+<header>
+ <div class="top">
+  <a class="brand" href="#tong-quan" aria-label="La Bàn Kênh – tổng quan"><img src="icons/logo.svg" width="38" height="38" alt=""><span><b>La Bàn Kênh</b><small>Giữ hướng cho kênh YouTube</small></span></a>
+  <button class="btn sm" id="btnRefresh" title="Lấy số liệu mới từ YouTube">↻ Cập nhật</button>
+  <button class="btn sm pri" id="btnAdd">+ Chủ đề</button>
+ </div>
+ <nav id="nav"></nav>
+</header>
+<main id="app"><p class="mu">Đang tải…</p></main>
+<dialog id="dlg"><form class="frm" id="frm" method="dialog"></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf = n => (n == null || n === '' || isNaN(n)) ? '–' : Number(n).toLocaleString('vi-VN');
+const nk = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' tr' : n >= 1e4 ? Math.round(n / 1e3) + ' N' : nf(n); };
+const CONN_KEY = 'lbk_conn';
+let D = null, DEMO = false, CONN = null;
+const STATUS = [['y-tuong','Ý tưởng'],['nghien-cuu','Nghiên cứu'],['kich-ban','Kịch bản'],['giong','Giọng đọc'],['video','Dựng video'],['cho-dang','Chờ đăng'],['da-dang','Đã đăng'],['luu-tru','Lưu trữ']];
+const STN = Object.fromEntries(STATUS);
+const FMT = {dai: 'Video dài', shorts: 'Shorts'};
+
+function toast(m, ms) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), ms || 3200); }
+function getConn() { try { const c = JSON.parse(localStorage.getItem(CONN_KEY) || 'null'); return c && c.u && c.t ? c : null; } catch (e) { return null; } }
+function setConn(c) { try { c ? localStorage.setItem(CONN_KEY, JSON.stringify(c)) : localStorage.removeItem(CONN_KEY); } catch (e) { } }
+function readHashConn() {
+  const m = location.hash.match(/^#ket-noi=([\w-]+=*)/); if (!m) return false;
+  try {
+    const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
+    if (j.u && j.t) { setConn(j); history.replaceState(null, '', location.pathname + '#tong-quan'); toast('Đã kết nối Google Sheet của anh.'); return true; }
+  } catch (e) { toast('Liên kết kết nối không hợp lệ.'); }
+  return false;
+}
+async function api(a, args) {
+  if (DEMO) throw new Error('Đang xem dữ liệu mẫu – hãy kết nối Google Sheet để lưu.');
+  const r = await fetch(CONN.u, {method: 'POST', redirect: 'follow', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({a, args: args || [], t: CONN.t})});
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Lỗi máy chủ'); return j.result;
+}
+
+// ---------- chuẩn hoá dữ liệu ----------
+function prep(raw) {
+  const d = raw;
+  d.videos = (d.videos || []).map(v => Array.isArray(v) ? {key: v[0], video_id: v[1], published: v[2], title: v[3], duration_s: +v[4], views: +v[5], likes: +v[6], comments: +v[7], pillar_id: v[8] || '', topic_id: v[9] || '', web_url: v[10] || ''} : v);
+  d.snapshots = (d.snapshots || []).map(s => Array.isArray(s) ? {t: new Date(s[0]), key: s[1], views: +s[2], subs: s[3] === '' ? null : +s[3], videos: +s[4]} : s);
+  d.meta = d.meta || {}; const SM = d.meta.shorts_max_s || 180;
+  d.videos.forEach(v => { v.isShort = v.duration_s > 0 && v.duration_s <= SM; v.pub = new Date(v.published); });
+  d.channels.forEach(c => { c.goal_long = +c.goal_long || 0; c.goal_shorts = +c.goal_shorts || 0; });
+  // chỉ số vượt trội: lượt xem ÷ trung vị 30 video trước cùng dạng (cần ≥ 5 video trước)
+  d.channels.forEach(c => ['s', 'l'].forEach(kind => {
+    const vs = d.videos.filter(v => v.key === c.key && (v.isShort === (kind === 's'))).sort((a, b) => a.pub - b.pub);
+    vs.forEach((v, i) => { const prev = vs.slice(Math.max(0, i - 30), i).map(x => x.views).sort((a, b) => a - b); v.outlier = prev.length >= 5 ? v.views / Math.max(1, med(prev)) : null; });
+  }));
+  return d;
+}
+function med(a) { if (!a.length) return 0; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; }
+const CH = k => D.channels.find(c => c.key === k) || {key: k, name: k, color: '#888'};
+const PIL = (k, p) => D.pillars.find(x => x.key === k && x.pillar_id === p);
+const today = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
+function monday(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+function fdate(s) { if (!s) return ''; const d = new Date(s); return isNaN(d) ? s : d.toLocaleDateString('vi-VN', {weekday: 'short', day: '2-digit', month: '2-digit'}); }
+function webLink(c, u) { if (!u) return ''; if (/^https?:/.test(u)) return u; return c.website ? c.website.replace(/\/?$/, '/') + u.replace(/^\//, '') : ''; }
+function latest(k) { const s = D.snapshots.filter(x => x.key === k); return s.length ? s[s.length - 1] : null; }
+const open = t => t.status !== 'da-dang' && t.status !== 'luu-tru';
+
+function pillarStats(c) {
+  const P = D.pillars.filter(p => p.key === c.key);
+  const items = D.topics.filter(t => t.key === c.key && t.status !== 'luu-tru').map(t => t.pillar_id)
+    .concat(D.videos.filter(v => v.key === c.key && v.pillar_id && !D.topics.some(t => t.video_id === v.video_id)).map(v => v.pillar_id));
+  const tot = items.length || 1;
+  return P.map(p => { const n = items.filter(x => x === p.pillar_id).length; return {p, n, pct: Math.round(n / tot * 100), target: +p.target_pct || 0}; });
+}
+function warnings(c) {
+  const w = []; if (c.mode === 'tu-do') return w;
+  const ps = pillarStats(c), tot = ps.reduce((a, x) => a + x.n, 0);
+  if (tot >= 6) ps.forEach(x => { if (!x.target) return; if (x.n === 0) w.push(['bad', 'Trụ cột "' + x.p.name + '" chưa có chủ đề nào.']); else if (x.pct - x.target > 15) w.push(['warn', '"' + x.p.name + '" đang chiếm ' + x.pct + '% (mục tiêu ' + x.target + '%) – kênh có thể lệch hướng.']); else if (x.target - x.pct > 15) w.push(['warn', '"' + x.p.name + '" mỏng: ' + x.pct + '% (mục tiêu ' + x.target + '%).']); });
+  const od = D.topics.filter(t => t.key === c.key && open(t) && t.planned && new Date(t.planned) < today());
+  if (od.length) w.push(['bad', od.length + ' chủ đề đã quá ngày dự kiến đăng.']);
+  const noTag = D.videos.filter(v => v.key === c.key && !v.pillar_id).length;
+  if (noTag) w.push(['warn', noTag + ' video chưa gắn trụ cột.']);
+  return w;
+}
+function weekCount(c) {
+  const m = monday(new Date()), e = new Date(+m + 7 * 864e5);
+  const v = D.videos.filter(x => x.key === c.key && x.pub >= m && x.pub < e);
+  return {l: v.filter(x => !x.isShort).length, s: v.filter(x => x.isShort).length};
+}
+
+// ---------- giao diện ----------
+function navHtml(view, arg) {
+  const it = [['tong-quan', 'Tổng quan']].concat(D.channels.map(c => ['kenh/' + c.key, c.name.replace(/ \(cá nhân\)$/, '')]), [['chu-de', 'Kho chủ đề'], ['lich', 'Lịch đăng'], ['ket-noi', 'Kết nối']]);
+  const cur = view + (arg ? '/' + arg : '');
+  $('#nav').innerHTML = it.map(([h, n]) => '<a href="#' + h + '" class="' + (h === cur ? 'on' : '') + '">' + esc(n) + '</a>').join('');
+}
+function spark(k) {
+  const s = D.snapshots.filter(x => x.key === k && x.subs != null); if (s.length < 2) return '';
+  const W = 240, H = 40, ys = s.map(x => x.subs), mn = Math.min(...ys), mx = Math.max(...ys), t0 = +s[0].t, t1 = +s[s.length - 1].t || t0 + 1;
+  const pts = s.map(x => ((+x.t - t0) / Math.max(1, t1 - t0) * W).toFixed(1) + ',' + (H - 4 - (x.subs - mn) / Math.max(1, mx - mn) * (H - 8)).toFixed(1)).join(' ');
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="40" aria-label="Đăng ký theo thời gian"><polyline points="' + pts + '" fill="none" stroke="var(--ac)" stroke-width="2"/></svg>';
+}
+function pillarBar(c) {
+  const ps = pillarStats(c), tot = ps.reduce((a, x) => a + x.n, 0);
+  if (!ps.length) return '<p class="s mu">Chưa có trụ cột.</p>';
+  return '<div class="bar" title="Phân bố chủ đề theo trụ cột">' + ps.map(x => '<i style="width:' + (tot ? x.n / tot * 100 : 100 / ps.length) + '%;background:' + esc(x.p.color || '#999') + '"></i>').join('') + '</div>' +
+    '<div class="row s mu" style="margin-top:4px">' + ps.map(x => '<span class="row" style="gap:4px"><span class="dot" style="background:' + esc(x.p.color) + '"></span>' + esc(x.p.name) + ' ' + x.n + (x.target ? '<span class="mu">/' + x.target + '%</span>' : '') + '</span>').join('') + '</div>';
+}
+function chCard(c) {
+  const s = latest(c.key), wk = weekCount(c), vs = D.videos.filter(v => v.key === c.key);
+  const nxt = D.topics.filter(t => t.key === c.key && open(t) && t.planned).sort((a, b) => a.planned.localeCompare(b.planned))[0];
+  const w = warnings(c);
+  const goal = c.goal_long + c.goal_shorts, done = Math.min(wk.l, c.goal_long) + Math.min(wk.s, c.goal_shorts);
+  return '<div class="card"><div class="ch-head"><div class="av" style="background:' + esc(c.color) + '">' + esc((c.name || '?')[0]) + '</div><div><a href="#kenh/' + c.key + '" class="b" style="color:inherit;text-decoration:none">' + esc(c.name) + '</a><div class="s mu">' + esc(c.handle) + ' · ' + esc(c.role || '') + '</div></div></div>' +
+    '<div class="kpis"><div class="kpi"><b>' + nk(s && s.subs) + '</b><span>đăng ký</span></div><div class="kpi"><b>' + nk(s && s.views) + '</b><span>lượt xem</span></div><div class="kpi"><b>' + nf(vs.filter(v => !v.isShort).length) + ' · ' + nf(vs.filter(v => v.isShort).length) + '</b><span>dài · Shorts</span></div></div>' +
+    spark(c.key) +
+    (goal ? '<div class="s" style="margin:6px 0 2px">Tuần này: <b>' + wk.l + '/' + c.goal_long + '</b> dài · <b>' + wk.s + '/' + c.goal_shorts + '</b> Shorts</div><div class="meter"><i style="width:' + Math.round(done / goal * 100) + '%"></i></div>' : '<div class="s mu" style="margin:6px 0">Kênh tự do – không đặt mục tiêu đăng.</div>') +
+    '<div style="margin:10px 0 4px" class="s b">Trụ cột</div>' + pillarBar(c) +
+    (nxt ? '<div class="s" style="margin-top:10px">Tiếp theo: <b>' + esc(nxt.title) + '</b> <span class="mu">· ' + fdate(nxt.planned) + ' · ' + STN[nxt.status] + '</span></div>' : '') +
+    (w.length ? '<ul class="list s" style="margin-top:8px">' + w.slice(0, 3).map(x => '<li class="' + x[0] + '">⚠ ' + esc(x[1]) + '</li>').join('') + '</ul>' : '') +
+    (c.website ? '<div class="s" style="margin-top:8px">Trang web: <a href="' + esc(c.website) + '" target="_blank" rel="noopener">' + esc(c.website.replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a></div>' : '') + '</div>';
+}
+function vOverview() {
+  const od = D.topics.filter(t => open(t) && t.planned && new Date(t.planned) < today()).length;
+  const wkEnd = new Date(+today() + 14 * 864e5);
+  const thisWeek = D.topics.filter(t => open(t) && t.planned && new Date(t.planned) >= today() && new Date(t.planned) < wkEnd).sort((a, b) => a.planned.localeCompare(b.planned));
+  const lc = D.meta.last_collect ? new Date(D.meta.last_collect).toLocaleString('vi-VN') : 'chưa';
+  return '<h1>Tổng quan</h1><p class="mu s">Số liệu YouTube cập nhật lần cuối: ' + lc + '. Kênh mới: giai đoạn đầu ưu tiên <b>kỷ luật đăng + giữ trụ cột</b>; phân tích sâu sau khi mỗi kênh có 30–50 video.</p>' +
+    '<div class="grid">' + D.channels.map(chCard).join('') + '</div>' +
+    '<div class="card" style="margin-top:14px"><h2>Sắp tới – 14 ngày</h2>' + (od ? '<p class="bad s">⚠ ' + od + ' chủ đề quá hạn – xem <a href="#lich">Lịch đăng</a>.</p>' : '') +
+    (thisWeek.length ? '<ul class="list">' + thisWeek.map(t => calItem(t)).join('') + '</ul>' : '<p class="mu s">Không có chủ đề nào xếp lịch trong 14 ngày tới.</p>') + '</div>';
+}
+function calItem(t) {
+  const c = CH(t.key), p = PIL(t.key, t.pillar_id);
+  return '<li class="cal-i" data-tid="' + esc(t.id) + '" style="cursor:pointer"><span class="dot" style="background:' + esc(c.color) + '"></span><span style="min-width:92px" class="s mu">' + fdate(t.planned) + '</span><span style="flex:1"><b>' + esc(t.title) + '</b><br><span class="s mu">' + esc(c.name) + ' · ' + FMT[t.format] + (p ? ' · ' + esc(p.name) : '') + '</span></span><span class="pill">' + STN[t.status] + '</span></li>';
+}
+function vChannel(k) {
+  const c = CH(k); if (!c.handle) return '<p>Không có kênh này.</p>';
+  const vs = D.videos.filter(v => v.key === k).sort((a, b) => b.pub - a.pub);
+  const ps = pillarStats(c), w = warnings(c), P = D.pillars.filter(p => p.key === k);
+  const tps = D.topics.filter(t => t.key === k);
+  const pOpt = sel => '<option value="">– trụ cột –</option>' + P.map(p => '<option value="' + esc(p.pillar_id) + '"' + (p.pillar_id === sel ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
+  const tOpt = sel => '<option value="">– chủ đề –</option>' + tps.filter(t => t.status !== 'luu-tru').map(t => '<option value="' + esc(t.id) + '"' + (t.id === sel ? ' selected' : '') + '>' + esc(t.title.slice(0, 60)) + '</option>').join('');
+  const short = vs.filter(v => v.isShort), long = vs.filter(v => !v.isShort);
+  const medv = a => nf(Math.round(med(a.map(v => v.views).sort((x, y) => x - y))));
+  return '<div class="ch-head"><div class="av" style="background:' + esc(c.color) + '">' + esc(c.name[0]) + '</div><div><h1>' + esc(c.name) + '</h1><div class="s mu">' + esc(c.handle) + ' · ' + esc(c.role) + (c.website ? ' · <a href="' + esc(c.website) + '" target="_blank" rel="noopener">' + esc(c.website) + '</a>' : '') + ' · <a href="https://www.youtube.com/' + esc(c.handle) + '" target="_blank" rel="noopener">YouTube</a></div></div></div>' +
+    (c.note ? '<div class="note s">' + esc(c.note) + '</div>' : '') +
+    (w.length ? '<div class="card" style="margin-bottom:14px"><h2>Cảnh báo giữ hướng</h2><ul class="list s">' + w.map(x => '<li class="' + x[0] + '">⚠ ' + esc(x[1]) + '</li>').join('') + '</ul></div>' : '') +
+    '<div class="grid2"><div class="card"><h2>Bản đồ trụ cột</h2>' + pillarBar(c) + '<table style="margin-top:8px"><tr><th>Trụ cột</th><th class="n">Chủ đề + video</th><th class="n">Hiện tại</th><th class="n">Mục tiêu</th></tr>' +
+    ps.map(x => '<tr><td><span class="dot" style="background:' + esc(x.p.color) + '"></span> <b>' + esc(x.p.name) + '</b><div class="s mu">' + esc(x.p.desc) + '</div></td><td class="n">' + x.n + '</td><td class="n">' + x.pct + '%</td><td class="n">' + (x.target ? x.target + '%' : '–') + '</td></tr>').join('') + '</table>' +
+    '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="pillars" data-k="' + k + '">Sửa trụ cột</button><button class="btn sm" data-act="channel" data-k="' + k + '">Sửa kênh / mục tiêu</button></div></div>' +
+    '<div class="card"><h2>Nhịp và hiệu quả</h2><table><tr><th></th><th class="n">Video dài</th><th class="n">Shorts</th></tr>' +
+    '<tr><td>Số video</td><td class="n">' + long.length + '</td><td class="n">' + short.length + '</td></tr>' +
+    '<tr><td>Trung vị lượt xem</td><td class="n">' + medv(long) + '</td><td class="n">' + medv(short) + '</td></tr>' +
+    '<tr><td>Mục tiêu/tuần</td><td class="n">' + c.goal_long + '</td><td class="n">' + c.goal_shorts + '</td></tr>' +
+    '<tr><td>Đang làm (chưa đăng)</td><td class="n">' + tps.filter(t => open(t) && t.format === 'dai').length + '</td><td class="n">' + tps.filter(t => open(t) && t.format === 'shorts').length + '</td></tr></table>' +
+    '<p class="s mu">Shorts = video ≤ 180 giây. "Vượt trội" = lượt xem ÷ trung vị 30 video trước cùng dạng (cần ≥ 5 video trước).</p></div></div>' +
+    '<div class="card" style="margin-top:14px"><h2>Video đã đăng (' + vs.length + ')</h2>' + (vs.length ? '<div class="tbl"><table><tr><th>Video</th><th class="n">Ngày</th><th class="n">Xem</th><th class="n">Vượt trội</th><th>Trụ cột</th><th>Chủ đề</th><th>Bài web</th></tr>' +
+    vs.slice(0, 300).map(v => '<tr data-vid="' + esc(v.video_id) + '"><td><a href="https://youtu.be/' + esc(v.video_id) + '" target="_blank" rel="noopener">' + esc(v.title) + '</a> <span class="pill">' + (v.isShort ? 'Shorts' : 'Dài') + '</span></td><td class="n">' + v.pub.toLocaleDateString('vi-VN') + '</td><td class="n">' + nf(v.views) + '</td><td class="n ' + (v.outlier >= 2 ? 'ok b' : v.outlier != null && v.outlier < .5 ? 'warn' : '') + '">' + (v.outlier == null ? '–' : v.outlier.toFixed(1).replace('.', ',') + '×') + '</td>' +
+      '<td><select data-f="pillar_id">' + pOpt(v.pillar_id) + '</select></td><td><select data-f="topic_id">' + tOpt(v.topic_id) + '</select></td><td><input data-f="web_url" value="' + esc(v.web_url) + '" placeholder="bai-viet/…html" size="16">' + (v.web_url ? ' <a href="' + esc(webLink(c, v.web_url)) + '" target="_blank" rel="noopener">↗</a>' : '') + '</td></tr>').join('') + '</table></div>' : '<p class="mu s">Kênh chưa có video công khai. Chủ đề đầu tiên đang ở <a href="#chu-de?k=' + k + '">Kho chủ đề</a>.</p>') + '</div>';
+}
+let FILTER = {k: '', p: ''};
+function vTopics() {
+  const ts = D.topics.filter(t => (!FILTER.k || t.key === FILTER.k) && (!FILTER.p || t.pillar_id === FILTER.p));
+  const P = FILTER.k ? D.pillars.filter(p => p.key === FILTER.k) : [];
+  return '<div class="row" style="justify-content:space-between"><h1>Kho chủ đề</h1><div class="row"><select id="fk"><option value="">Tất cả kênh</option>' + D.channels.map(c => '<option value="' + c.key + '"' + (c.key === FILTER.k ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>' +
+    (P.length ? '<select id="fp"><option value="">Mọi trụ cột</option>' + P.map(p => '<option value="' + esc(p.pillar_id) + '"' + (p.pillar_id === FILTER.p ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' : '') +
+    '<button class="btn sm" data-act="import">Nhập từ lịch 365 ngày</button></div></div>' +
+    '<p class="s mu">Dây chuyền: ý tưởng → nghiên cứu → kịch bản → giọng → dựng video → chờ đăng → đã đăng. Mỗi chủ đề gắn 1 trụ cột và (nếu có) 1 bài web. Bấm thẻ để sửa.</p>' +
+    '<div class="kan">' + STATUS.map(([s, n]) => { const L = ts.filter(t => t.status === s).sort((a, b) => (a.planned || '9').localeCompare(b.planned || '9'));
+      return '<div class="col"><h3><span>' + n + '</span><span>' + L.length + '</span></h3>' + L.map(t => { const c = CH(t.key), p = PIL(t.key, t.pillar_id);
+        return '<div class="tc" data-tid="' + esc(t.id) + '" style="border-left-color:' + esc(c.color) + '"><div class="t">' + esc(t.title) + '</div><div class="m"><span>' + esc(c.name.split(' (')[0]) + '</span><span>' + FMT[t.format] + '</span>' + (p ? '<span style="color:' + esc(p.color) + '">● ' + esc(p.name) + '</span>' : '') + (t.planned ? '<span class="' + (open(t) && new Date(t.planned) < today() ? 'bad' : '') + '">' + fdate(t.planned) + '</span>' : '') + (t.web_url ? '<span>🔗 bài web</span>' : '') + '</div></div>'; }).join('') + '</div>'; }).join('') + '</div>';
+}
+function vCalendar() {
+  const ts = D.topics.filter(t => open(t) && t.planned).sort((a, b) => a.planned.localeCompare(b.planned));
+  const od = ts.filter(t => new Date(t.planned) < today());
+  const unplanned = D.topics.filter(t => open(t) && !t.planned);
+  const weeks = {}; ts.filter(t => new Date(t.planned) >= today()).forEach(t => { const m = monday(t.planned).toISOString().slice(0, 10); (weeks[m] = weeks[m] || []).push(t); });
+  return '<h1>Lịch đăng</h1><p class="s mu">Mỗi kênh có ngày đăng cố định (đặt trong seed: Gieo Mầm dài thứ 3 + thứ 6, Shorts thứ 2 + thứ 5; Bếp dài thứ 7, Shorts thứ 4; HLV dài Chủ nhật, Shorts thứ 5). Đổi ngày ở từng chủ đề.</p>' +
+    (od.length ? '<div class="card week"><h3 class="bad">QUÁ HẠN</h3><ul class="list">' + od.map(calItem).join('') + '</ul></div>' : '') +
+    Object.keys(weeks).slice(0, 10).map(m => { const e = new Date(+new Date(m) + 6 * 864e5); return '<div class="card week"><h3>TUẦN ' + new Date(m).toLocaleDateString('vi-VN', {day: '2-digit', month: '2-digit'}) + ' – ' + e.toLocaleDateString('vi-VN', {day: '2-digit', month: '2-digit'}) + '</h3><ul class="list">' + weeks[m].map(calItem).join('') + '</ul></div>'; }).join('') +
+    (unplanned.length ? '<div class="card week"><h3>CHƯA XẾP NGÀY (' + unplanned.length + ')</h3><ul class="list">' + unplanned.map(calItem).join('') + '</ul></div>' : '');
+}
+function vConnect() {
+  const c = getConn();
+  return '<h1>Kết nối</h1><div class="card"><p>' + (c ? '✅ Thiết bị này đã kết nối Google Sheet <b>LBK · La Bàn Kênh – Dữ liệu</b>.' + (D.meta.sheet_url ? ' <a href="' + esc(D.meta.sheet_url) + '" target="_blank" rel="noopener">Mở Sheet</a>' : '') : 'Chưa kết nối – đang xem dữ liệu mẫu.') + '</p>' +
+    (c ? '<button class="btn sm" data-act="disconnect">Ngắt kết nối thiết bị này</button>' : '') + '</div>' +
+    '<div class="card" style="margin-top:14px"><h2>Cài máy chủ dữ liệu (một lần, trong tài khoản sở hữu kênh)</h2><ol>' +
+    '<li>Đăng nhập tài khoản Google <b>sở hữu các kênh</b> → tạo Google Sheet mới, đặt tên <b>LBK · La Bàn Kênh – Dữ liệu</b>.</li>' +
+    '<li>Tiện ích mở rộng › Apps Script → xoá nội dung Code.gs, dán toàn bộ <a href="ma-nguon/LBK-Code.txt" target="_blank">LBK-Code.gs</a> (mở ra, Ctrl+A, Ctrl+C) → Lưu. Đặt tên dự án "LBK – La Bàn Kênh".</li>' +
+    '<li>⚙ Project Settings › Script Properties › Add: <code>YT_API_KEY</code> = API key YouTube Data API v3 (dùng lại key của MYT được).</li>' +
+    '<li>Chọn hàm <code>thietLap</code> › Run › cấp quyền. Sheet có các tab channels, pillars, topics… đã nạp sẵn 4 kênh, 14 trụ cột, 47 chủ đề.</li>' +
+    '<li>Deploy › New deployment › Web app: Execute as <b>Me</b>, Who has access <b>Anyone</b> › Deploy. Mở Web app URL một lần.</li>' +
+    '<li>Chọn hàm <code>layLienKetUngDung</code> › Run → mở liên kết trong Execution log trên máy tính và điện thoại. Không gửi liên kết cho ai.</li></ol>' +
+    '<p class="s mu">Sửa mã sau này: Deploy › Manage deployments › ✏ › Version: New version. Lộ liên kết: chạy <code>doiMaTruyCap</code>.</p></div>';
+}
+
+// ---------- hộp thoại ----------
+function topicForm(t) {
+  t = t || {key: FILTER.k || (D.channels[0] || {}).key, format: 'dai', status: 'y-tuong'};
+  const P = k => D.pillars.filter(p => p.key === k);
+  const f = $('#frm');
+  f.innerHTML = '<h2>' + (t.id ? 'Sửa chủ đề' : 'Chủ đề mới') + '</h2>' +
+    '<label>Tiêu đề<input name="title" required maxlength="200" value="' + esc(t.title) + '"></label>' +
+    '<div class="two"><label>Kênh<select name="key">' + D.channels.map(c => '<option value="' + c.key + '"' + (c.key === t.key ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>' +
+    '<label>Trụ cột<select name="pillar_id"></select></label></div>' +
+    '<div class="two"><label>Dạng<select name="format"><option value="dai">Video dài</option><option value="shorts">Shorts</option></select></label>' +
+    '<label>Trạng thái<select name="status">' + STATUS.map(([s, n]) => '<option value="' + s + '">' + n + '</option>').join('') + '</select></label></div>' +
+    '<div class="two"><label>Ngày dự kiến đăng<input type="date" name="planned" value="' + esc(t.planned) + '"></label>' +
+    '<label>Mã video YouTube (khi đã đăng)<input name="video_id" value="' + esc(t.video_id) + '" placeholder="vd. dQw4w9WgXcQ"></label></div>' +
+    '<label>Bài web liên kết (đường dẫn trên trang của kênh hoặc URL đầy đủ)<input name="web_url" value="' + esc(t.web_url) + '" placeholder="bai-viet/ten-bai.html"></label>' +
+    '<label>Ghi chú<textarea name="notes" rows="3">' + esc(t.notes) + '</textarea></label>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Huỷ</button><button class="btn pri" value="ok">Lưu</button></div>';
+  f.format.value = t.format || 'dai'; f.status.value = t.status || 'y-tuong';
+  const fillP = () => { f.pillar_id.innerHTML = P(f.key.value).map(p => '<option value="' + esc(p.pillar_id) + '">' + esc(p.name) + '</option>').join(''); if (t.pillar_id && f.key.value === t.key) f.pillar_id.value = t.pillar_id; };
+  f.key.onchange = fillP; fillP();
+  f.onsubmit = async ev => {
+    if (ev.submitter && ev.submitter.value !== 'ok') return;
+    const o = Object.fromEntries(new FormData(f)); o.id = t.id || '';
+    o.video_id = (o.video_id.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/) || [, o.video_id.trim()])[1];
+    if (o.video_id && o.status !== 'luu-tru') o.status = 'da-dang';
+    await saveTopicLocal(o);
+  };
+  $('#dlg').showModal();
+}
+async function saveTopicLocal(o) {
+  try {
+    if (DEMO) { const i = D.topics.findIndex(x => x.id === o.id); if (i >= 0) Object.assign(D.topics[i], o); else { o.id = o.key + '-d' + Date.now() % 1e5; D.topics.push(o); } toast('Đã lưu tạm (dữ liệu mẫu).'); }
+    else { const r = await api('saveTopic', [o]); const i = D.topics.findIndex(x => x.id === r.id); if (i >= 0) D.topics[i] = r; else D.topics.push(r); toast('Đã lưu vào Sheet.'); }
+    render();
+  } catch (e) { toast(e.message, 5000); }
+}
+function pillarsForm(k) {
+  const L = D.pillars.filter(p => p.key === k), f = $('#frm');
+  const row = p => '<div class="two" style="grid-template-columns:2fr 1fr 70px 50px"><input name="name" placeholder="Tên trụ cột" value="' + esc(p.name) + '"><input name="desc" placeholder="Mô tả" value="' + esc(p.desc) + '"><input name="target_pct" type="number" min="0" max="100" value="' + esc(p.target_pct) + '" title="% mục tiêu"><input name="color" type="color" value="' + esc(p.color || '#2f4fd8') + '"><input type="hidden" name="pillar_id" value="' + esc(p.pillar_id) + '"></div>';
+  f.innerHTML = '<h2>Trụ cột – ' + esc(CH(k).name) + '</h2><p class="s mu">3–5 trụ cột; % mục tiêu cộng lại khoảng 100 (kênh tự do để 0). Để trống tên để bỏ trụ cột.</p><div id="prow">' + L.concat([{}]).map(row).join('') + '</div>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Huỷ</button><button class="btn pri" value="ok">Lưu</button></div>';
+  f.onsubmit = async ev => {
+    if (ev.submitter && ev.submitter.value !== 'ok') return;
+    const out = [...f.querySelectorAll('#prow > div')].map(d => { const g = n => d.querySelector('[name=' + n + ']').value.trim(); return {pillar_id: g('pillar_id') || slug(g('name')), name: g('name'), desc: g('desc'), target_pct: +g('target_pct') || 0, color: g('color')}; }).filter(p => p.name);
+    try { if (!DEMO) await api('savePillars', [k, out]); D.pillars = D.pillars.filter(p => p.key !== k).concat(out.map(p => Object.assign({key: k}, p))); toast(DEMO ? 'Đã lưu tạm.' : 'Đã lưu trụ cột.'); render(); } catch (e) { toast(e.message, 5000); }
+  };
+  $('#dlg').showModal();
+}
+function slug(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'tru-cot'; }
+function channelForm(k) {
+  const c = CH(k), f = $('#frm');
+  f.innerHTML = '<h2>Kênh – ' + esc(c.name) + '</h2><label>@handle<input name="handle" value="' + esc(c.handle) + '"></label>' +
+    '<p class="s mu" style="margin:0">Đổi handle trên YouTube không cần sửa ở đây (ứng dụng theo dõi bằng ID kênh); sửa để hiển thị đúng.</p>' +
+    '<div class="two"><label>Vai trò<input name="role" value="' + esc(c.role) + '"></label><label>Trang web<input name="website" value="' + esc(c.website) + '" placeholder="https://…/"></label></div>' +
+    '<div class="two"><label>Mục tiêu video dài/tuần<input type="number" min="0" name="goal_long" value="' + c.goal_long + '"></label><label>Mục tiêu Shorts/tuần<input type="number" min="0" name="goal_shorts" value="' + c.goal_shorts + '"></label></div>' +
+    '<div class="two"><label>Chế độ<select name="mode"><option value="dinh-huong">Có định hướng (cảnh báo lệch)</option><option value="tu-do">Tự do (không cảnh báo)</option></select></label><label>Màu<input type="color" name="color" value="' + esc(c.color) + '"></label></div>' +
+    '<label>Ghi chú định hướng<textarea name="note" rows="3">' + esc(c.note) + '</textarea></label>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Huỷ</button><button class="btn pri" value="ok">Lưu</button></div>';
+  f.mode.value = c.mode || 'dinh-huong';
+  f.onsubmit = async ev => {
+    if (ev.submitter && ev.submitter.value !== 'ok') return;
+    const o = Object.fromEntries(new FormData(f)); o.goal_long = +o.goal_long; o.goal_shorts = +o.goal_shorts;
+    try { if (!DEMO) await api('saveChannel', [k, o]); Object.assign(c, o); toast(DEMO ? 'Đã lưu tạm.' : 'Đã lưu.'); render(); } catch (e) { toast(e.message, 5000); }
+  };
+  $('#dlg').showModal();
+}
+function importForm() {
+  const f = $('#frm');
+  f.innerHTML = '<h2>Nhập chủ đề hàng loạt</h2><p class="s mu">Dán từ Excel lịch 365 ngày (mỗi dòng: <b>ngày ⇥ tiêu đề ⇥ trụ cột ⇥ dạng</b>; trụ cột và dạng có thể bỏ trống). Ngày dạng dd/mm/yyyy hoặc yyyy-mm-dd.</p>' +
+    '<label>Kênh<select name="key">' + D.channels.map(c => '<option value="' + c.key + '"' + (c.key === FILTER.k ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></label>' +
+    '<label>Dữ liệu<textarea name="txt" rows="9" placeholder="07/12/2026&#9;Thở 4-7-8 trước khi ngủ&#9;Tâm an&#9;dài"></textarea></label>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Huỷ</button><button class="btn pri" value="ok">Nhập</button></div>';
+  f.onsubmit = async ev => {
+    if (ev.submitter && ev.submitter.value !== 'ok') return;
+    const k = f.key.value, P = D.pillars.filter(p => p.key === k);
+    const list = f.txt.value.split(/\r?\n/).map(l => l.split('\t')).filter(a => a[1] && a[1].trim()).map(a => {
+      let d = a[0].trim(), m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) d = m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); if (!/^\d{4}-\d\d-\d\d$/.test(d)) d = '';
+      const pn = slug(a[2] || ''), p = P.find(x => x.pillar_id === pn || slug(x.name) === pn);
+      return {key: k, title: a[1].trim(), planned: d, pillar_id: p ? p.pillar_id : '', format: /short/i.test(a[3] || '') ? 'shorts' : 'dai', status: 'y-tuong', web_url: '', video_id: '', notes: 'Nhập từ lịch 365 ngày'};
+    });
+    if (!list.length) return toast('Không đọc được dòng nào.');
+    try { if (DEMO) list.forEach((t, i) => { t.id = k + '-i' + i; D.topics.push(t); }); else { await api('saveTopics', [list]); await load(); } toast('Đã nhập ' + list.length + ' chủ đề.'); render(); } catch (e) { toast(e.message, 5000); }
+  };
+  $('#dlg').showModal();
+}
+
+// ---------- điều hướng ----------
+function render() {
+  const h = (location.hash || '#tong-quan').slice(1), [view, arg0] = h.split('/'), arg = (arg0 || '').split('?')[0];
+  const q = new URLSearchParams(h.split('?')[1] || ''); if (q.get('k')) FILTER.k = q.get('k');
+  navHtml(view.split('?')[0], arg);
+  const v = view.split('?')[0];
+  $('#app').innerHTML = v === 'kenh' ? vChannel(arg) : v === 'chu-de' ? vTopics() : v === 'lich' ? vCalendar() : v === 'ket-noi' ? vConnect() : vOverview();
+}
+document.addEventListener('click', e => {
+  const tc = e.target.closest('[data-tid]'); if (tc) { const t = D.topics.find(x => x.id === tc.dataset.tid); if (t) topicForm(Object.assign({}, t)); return; }
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act;
+  if (act === 'pillars') pillarsForm(a.dataset.k); else if (act === 'channel') channelForm(a.dataset.k); else if (act === 'import') importForm();
+  else if (act === 'disconnect') { setConn(null); location.hash = '#tong-quan'; location.reload(); }
+});
+document.addEventListener('change', async e => {
+  if (e.target.id === 'fk') { FILTER.k = e.target.value; FILTER.p = ''; return render(); }
+  if (e.target.id === 'fp') { FILTER.p = e.target.value; return render(); }
+  const tr = e.target.closest('tr[data-vid]'), f = e.target.dataset.f; if (!tr || !f) return;
+  const v = D.videos.find(x => x.video_id === tr.dataset.vid); v[f] = e.target.value;
+  try { if (!DEMO) await api('tagVideo', [v.video_id, {[f]: e.target.value}]); toast(DEMO ? 'Đã gắn tạm.' : 'Đã lưu.'); if (f === 'topic_id' && v.topic_id) { const t = D.topics.find(x => x.id === v.topic_id); if (t) { t.video_id = v.video_id; t.status = 'da-dang'; } } } catch (err) { toast(err.message, 5000); }
+});
+$('#btnAdd').onclick = () => topicForm();
+$('#btnRefresh').onclick = async () => {
+  if (DEMO) return toast('Kết nối Google Sheet để lấy số liệu thật.');
+  toast('Đang lấy số liệu từ YouTube…', 20000);
+  try { const r = await api('collectNow'); D = prep(r.data); toast(r.msg); render(); } catch (e) { toast(e.message, 6000); }
+};
+window.addEventListener('hashchange', () => { if (!readHashConn()) render(); else boot(); });
+
+async function load() {
+  CONN = getConn();
+  if (CONN) { DEMO = false; D = prep(await api('getAll')); }
+  else { DEMO = true; D = prep(await (await fetch('demo-data.json', {cache: 'no-cache'})).json()); }
+  $('#demoBar').hidden = !DEMO;
+}
+async function boot() {
+  readHashConn();
+  try { await load(); } catch (e) {
+    $('#app').innerHTML = '<div class="card"><h2>Không đọc được dữ liệu</h2><p>' + esc(e.message) + '</p><p class="s mu">Kiểm tra mạng, hoặc Web App đã Deploy bản mới chưa. <button class="btn sm" data-act="disconnect">Ngắt kết nối và xem dữ liệu mẫu</button></p></div>'; return;
+  }
+  render();
+}
+boot();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
