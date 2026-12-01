@@ -6,12 +6,13 @@
  *  1. Tài khoản Google sở hữu các kênh › Google Sheet mới "LBK · La Bàn Kênh – Dữ liệu"
  *     › Tiện ích mở rộng › Apps Script › xoá Code.gs, dán toàn bộ file này, Lưu.
  *  2. ⚙ Project Settings › Script Properties › Add: YT_API_KEY = API key YouTube Data API v3.
- *     (Tuỳ chọn) GEMINI_API_KEY = key Gemini (aistudio.google.com) để Sổ ý tưởng nhờ AI đọc chữ + ảnh + đường dẫn.
+ *     API key AI (Claude/Gemini) KHÔNG nhập ở đây – nhập trong ứng dụng: Kết nối › Cài đặt AI (đổi key bất cứ lúc nào).
  *  3. Chọn hàm thietLap › Run › cấp quyền (nạp 4 kênh, trụ cột, chủ đề mẫu; lịch lấy số 4 giờ/lần).
  *  4. Deploy › New deployment › Web app: Execute as "Me", Who has access "Anyone" › Deploy; mở Web app URL 1 lần.
  *  5. Chọn hàm layLienKetUngDung › Run › mở liên kết in trong Execution log. Không gửi liên kết cho ai.
  *  Sửa mã: Deploy › Manage deployments › ✏ › New version. Lộ mã: chạy doiMaTruyCap.
  *  Bản có Sổ ý tưởng cần thêm quyền Google Drive (lưu ảnh): sau khi dán mã mới, chạy hàm capQuyenSoYTuong một lần › Cho phép.
+ *  Phân tích (YouTube Analytics): Dịch vụ (Services) › + › YouTube Analytics API › Thêm; chạy batPhanTich một lần › Cho phép.
  */
 
 /**
@@ -27,7 +28,7 @@ const LBK_TABS = {
   topics: ['id', 'key', 'pillar_id', 'title', 'format', 'status', 'planned', 'web_url', 'video_id', 'notes', 'updated'],
   video_daily: ['timestamp', 'video_id', 'key', 'age_h', 'views', 'likes', 'comments'], // giai đoạn B: video < 7 ngày tuổi
   refs: ['key', 'handle', 'channel_id', 'name', 'note'], // giai đoạn B: kênh đối chiếu (tùy chọn)
-  ideas: ['id', 'created', 'text', 'links', 'images', 'key', 'pillar_id', 'format', 'kind', 'title', 'outline', 'reason', 'confidence', 'by', 'status', 'topic_id', 'updated'] // sổ ý tưởng
+  ideas: ['id', 'created', 'text', 'links', 'images', 'key', 'pillar_id', 'format', 'kind', 'title', 'outline', 'reason', 'confidence', 'by', 'status', 'topic_id', 'updated', 'goal', 'draft'] // sổ ý tưởng (cột mới thêm ở cuối)
 };
 const LBK_SHORTS_MAX_S = 180;
 
@@ -247,7 +248,8 @@ function doPost(e) {
   try {
     const real = P_().getProperty('APP_TOKEN');
     if (!real || !b.t || b.t !== real) throw new Error('Mã truy cập không đúng hoặc đã đổi. Hãy kết nối lại bằng liên kết mới (chạy layLienKetUngDung).');
-    const ACTIONS = { getAll, saveTopic, saveTopics, saveChannel, savePillars, tagVideo, collectNow, getIdeas, addIdea, updateIdea, reclassifyIdea };
+    const ACTIONS = { getAll, saveTopic, saveTopics, saveChannel, savePillars, tagVideo, tagVideos, collectNow, getIdeas, addIdea, updateIdea, reclassifyIdea, draftIdea,
+      getAiSettings, setAiSettings, testAi, aiReview, getAnalytics, collectAnalyticsNow };
     const f = ACTIONS[b.a]; if (!f) throw new Error('Thao tác không hợp lệ: ' + b.a);
     out = { ok: true, result: f.apply(null, Array.isArray(b.args) ? b.args : []) };
   } catch (err) { out = { ok: false, error: err.message }; }
@@ -273,7 +275,7 @@ function getAll() {
   return {
     channels: rows_('channels').map(clean_), pillars: rows_('pillars').map(clean_), topics: rows_('topics').map(clean_),
     snapshots: snaps, videos: vids, video_daily: daily,
-    meta: { last_collect: +P_().getProperty('LAST_COLLECT') || 0, sheet_url: ss_().getUrl(), shorts_max_s: LBK_SHORTS_MAX_S }
+    meta: { last_collect: +P_().getProperty('LAST_COLLECT') || 0, sheet_url: ss_().getUrl(), shorts_max_s: LBK_SHORTS_MAX_S, ai: { provider: aiProvider_(), hasKey: hasAi_() }, ya_last: +P_().getProperty('YA_LAST') || 0 }
   };
 }
 
@@ -331,6 +333,15 @@ function tagVideo(videoId, f) {
   });
 }
 
+// Gắn hàng loạt (một lần ghi Sheet): arr = [{video_id, pillar_id?, topic_id?, web_url?}]
+function tagVideos(arr) {
+  return withLock_(() => {
+    const list = rows_('videos'), by = {}; list.forEach(v => by[v.video_id] = v); let n = 0;
+    (arr || []).slice(0, 2000).forEach(a => { const v = a && by[a.video_id]; if (!v) return; ['pillar_id', 'topic_id', 'web_url'].forEach(k => { if (a[k] !== undefined) v[k] = String(a[k]).slice(0, 300); }); n++; });
+    writeAll_('videos', list); autoLinkTopics_(list); return n;
+  });
+}
+
 function collectNow() { const msg = withLock_(() => collectAll()); return { msg: msg, data: getAll() }; }
 
 
@@ -338,24 +349,21 @@ function collectNow() { const msg = withLock_(() => collectAll()); return { msg:
  * LA BÀN KÊNH (LBK) – phần 3: SỔ Ý TƯỞNG.
  * Ghi nhanh ý tưởng (chữ, ảnh, đường dẫn) → tự đề xuất kênh / trụ cột / dạng / tiêu đề → chuyển thành chủ đề.
  * - Phân loại theo luật chạy ngay trên ứng dụng (không cần key).
- * - Nếu có Script Property GEMINI_API_KEY (tuỳ chọn, tạo miễn phí ở aistudio.google.com): máy chủ nhờ Gemini
- *   đọc cả chữ, tiêu đề đường dẫn và ảnh để đề xuất chính xác hơn + dàn ý. GEMINI_MODEL mặc định gemini-flash-latest.
+ * - Nếu đã nhập API key AI trong ứng dụng (Claude mặc định, hoặc Gemini – xem lbk-ai.gs): máy chủ nhờ AI đọc chữ,
+ *   tiêu đề đường dẫn và ảnh để đề xuất chính xác hơn + dàn ý; "Soạn nháp" viết kịch bản/bài đăng/đặc tả theo loại việc.
  * - Ảnh lưu vào thư mục Drive riêng "LBK – Ảnh sổ ý tưởng" (không chia sẻ), Sheet chỉ giữ ảnh nhỏ để xem nhanh.
  * Không xoá ý tưởng: "Bỏ" chỉ đổi trạng thái.
  */
 // Chạy tay 1 lần sau khi dán mã mới: tạo tab ideas + thư mục ảnh, đồng thời bật hộp cấp quyền Drive.
-function capQuyenSoYTuong() { ideaSheet_(); const f = ideaFolder_(); Logger.log('Sổ ý tưởng sẵn sàng. Ảnh lưu ở: ' + f.getUrl() + (P_().getProperty('GEMINI_API_KEY') ? ' · Có GEMINI_API_KEY: AI phân loại bật.' : ' · Chưa có GEMINI_API_KEY: phân loại theo luật.')); return 'OK'; }
+function capQuyenSoYTuong() { ideaSheet_(); const f = ideaFolder_(); Logger.log('Sổ ý tưởng sẵn sàng. Ảnh lưu ở: ' + f.getUrl() + (hasAi_() ? ' · Đã có API key AI (' + aiProvider_() + '): AI phân loại bật.' : ' · Chưa có API key AI: phân loại theo luật.')); return 'OK'; }
 
 const IDEA_STATUS = ['moi', 'da-chuyen', 'bo'];
 const IDEA_KINDS = ['video', 'bai-web', 'ca-hai'];
 
 function ideaSheet_() {
   let s = sh_('ideas');
-  if (!s) {
-    s = ss_().insertSheet('ideas');
-    s.getRange(1, 1, 1, LBK_TABS.ideas.length).setValues([LBK_TABS.ideas]).setFontWeight('bold');
-    s.setFrozenRows(1);
-  }
+  if (!s) { s = ss_().insertSheet('ideas'); s.setFrozenRows(1); }
+  if (s.getLastColumn() < LBK_TABS.ideas.length) s.getRange(1, 1, 1, LBK_TABS.ideas.length).setValues([LBK_TABS.ideas]).setFontWeight('bold'); // cột mới luôn thêm ở CUỐI
   return s;
 }
 
@@ -405,10 +413,12 @@ function linkMeta_(links) {
 }
 function unent_(s) { return String(s || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (x, n) => String.fromCharCode(+n)); }
 
-// Nhờ Gemini phân loại (nếu có key). imagesB64: [chuỗi base64 jpeg]. Trả null nếu không có key.
-function aiClassify_(text, meta, imagesB64) {
-  const key = P_().getProperty('GEMINI_API_KEY'); if (!key) return null;
-  const model = P_().getProperty('GEMINI_MODEL') || 'gemini-flash-latest';
+const IDEA_GOALS = { 'video-dai': 'Kịch bản YouTube (video dài)', 'shorts': 'Kịch bản Shorts', 'bai-web': 'Bài web / blog', 'bai-dang': 'Bài đăng mạng xã hội',
+  'ung-dung': 'Tạo ứng dụng / công cụ', 'bai-hat': 'Sáng tác bài hát', 'khoa-hoc': 'Bài giảng / đào tạo', 'ghi-chu': 'Ghi chú / tư liệu' };
+
+// Nhờ AI phân loại (nếu đã nhập key). goal: loại anh chọn ('' = tự xác định). Trả null nếu chưa có key.
+function aiClassify_(text, meta, imagesB64, goal) {
+  if (!hasAi_()) return null;
   const chans = rows_('channels'), pils = rows_('pillars'), tops = rows_('topics');
   const ctx = chans.map(c => {
     const P = pils.filter(p => p.key === c.key).map(p => '    - ' + p.pillar_id + ': ' + p.name + ' – ' + p.desc).join('\n');
@@ -416,27 +426,21 @@ function aiClassify_(text, meta, imagesB64) {
     return '* Kênh ' + c.key + ' "' + c.name + '" (' + (c.mode === 'tu-do' ? 'tự do' : 'có định hướng') + (c.website ? ', có trang web ' + c.website : ', không có trang web') + '). Định hướng: ' + c.note +
       '\n  Trụ cột:\n' + (P || '    (chưa có)') + '\n  Chủ đề đã có:\n' + (T || '    (chưa có)');
   }).join('\n');
-  const prompt = 'Bạn là biên tập viên giúp chủ kênh YouTube người Việt xếp ý tưởng mới vào đúng kênh.\n' +
+  const goals = Object.keys(IDEA_GOALS).map(g => g + ' = ' + IDEA_GOALS[g]).join('; ');
+  const prompt = 'Bạn là biên tập viên giúp chủ kênh YouTube người Việt xếp ý tưởng mới vào đúng kênh và đúng loại việc.\n' +
     'CÁC KÊNH:\n' + ctx + '\n\nÝ TƯỞNG MỚI (chữ chủ kênh dán vào):\n"""' + String(text || '').slice(0, 4000) + '"""\n' +
     (meta.length ? 'ĐƯỜNG DẪN KÈM THEO:\n' + meta.map(m => '- ' + m.url + ' | ' + m.title + ' | ' + m.desc).join('\n') + '\n' : '') +
     (imagesB64.length ? 'Có ' + imagesB64.length + ' ảnh đính kèm (xem ảnh).\n' : '') +
-    '\nYÊU CẦU: chọn MỘT kênh và MỘT trụ cột hợp nhất (pillar_id phải thuộc kênh đó). Tôn trọng định hướng kênh (kênh sức khoẻ cần bằng chứng, không cho liều thuốc/vi chất). ' +
-    'Đề xuất dạng "dai" (video dài) hoặc "shorts"; kind "ca-hai" nếu nên làm cả bài web lẫn video (chỉ khi kênh có trang web), "video" hoặc "bai-web". ' +
-    'Đặt tiêu đề tiếng Việt tự nhiên, rõ lợi ích, ≤ 90 ký tự, không giật tít. Viết dàn ý 3–6 ý ngắn để làm kịch bản/bài viết. ' +
-    'Nếu gần trùng một chủ đề đã có thì ghi mã vào duplicate_of. Lý do ≤ 2 câu. confidence 0–1.\n' +
-    'Trả JSON đúng mẫu: {"key":"","pillar_id":"","format":"dai","kind":"ca-hai","title":"","outline":[""],"reason":"","confidence":0.8,"duplicate_of":""}';
-  const parts = [{ text: prompt }].concat(imagesB64.slice(0, 3).map(b => ({ inline_data: { mime_type: 'image/jpeg', data: b } })));
-  const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
-    payload: JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } })
-  });
-  const j = JSON.parse(r.getContentText() || '{}');
-  if (j.error) throw new Error('Gemini: ' + (j.error.message || r.getResponseCode()));
-  const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(p => p.text || '').join('');
-  const a = JSON.parse(txt.replace(/^```(?:json)?|```$/g, '').trim());
-  const ch = chans.find(c => c.key === a.key); if (!ch) throw new Error('Gemini trả kênh không có: ' + a.key);
+    '\nLOẠI VIỆC (goal): ' + goals + '.\n' + (goal && IDEA_GOALS[goal] ? 'Chủ kênh ĐÃ CHỌN loại: ' + goal + ' – giữ nguyên.\n' : 'Hãy tự xác định goal hợp nhất.\n') +
+    'YÊU CẦU: chọn MỘT kênh và MỘT trụ cột hợp nhất (pillar_id phải thuộc kênh đó). Tôn trọng định hướng kênh (kênh sức khoẻ cần bằng chứng, không cho liều thuốc/vi chất). ' +
+    'format "dai" hoặc "shorts"; kind "ca-hai" nếu nên làm cả bài web lẫn video (chỉ khi kênh có trang web), "video" hoặc "bai-web". ' +
+    'Tiêu đề tiếng Việt tự nhiên, rõ lợi ích, ≤ 90 ký tự, không giật tít. Dàn ý 3–6 ý ngắn. Nếu gần trùng chủ đề đã có thì ghi mã vào duplicate_of. Lý do ≤ 2 câu. confidence 0–1.\n' +
+    'Mẫu JSON: {"goal":"video-dai","key":"","pillar_id":"","format":"dai","kind":"ca-hai","title":"","outline":[""],"reason":"","confidence":0.8,"duplicate_of":""}';
+  const a = aiJson_(prompt, imagesB64, 1200);
+  const ch = chans.find(c => c.key === a.key); if (!ch) throw new Error('AI trả kênh không có: ' + a.key);
   const P = pils.filter(p => p.key === a.key);
   return {
+    goal: goal && IDEA_GOALS[goal] ? goal : (IDEA_GOALS[a.goal] ? a.goal : 'video-dai'),
     key: a.key, pillar_id: P.some(p => p.pillar_id === a.pillar_id) ? a.pillar_id : ((P[0] || {}).pillar_id || ''),
     format: a.format === 'shorts' ? 'shorts' : 'dai',
     kind: IDEA_KINDS.indexOf(a.kind) >= 0 ? (a.kind !== 'video' && !ch.website ? 'video' : a.kind) : (ch.website ? 'ca-hai' : 'video'),
@@ -444,6 +448,33 @@ function aiClassify_(text, meta, imagesB64) {
     reason: String(a.reason || '').slice(0, 400) + (a.duplicate_of ? ' ⚠ Gần trùng ' + a.duplicate_of + '.' : ''),
     confidence: Math.max(0, Math.min(1, +a.confidence || 0.6)), by: 'ai'
   };
+}
+
+// Soạn bản nháp theo loại việc (kịch bản, bài đăng, đặc tả ứng dụng…) bằng AI, lưu vào cột draft.
+function draftIdea(id) {
+  const r0 = rows_('ideas').find(x => x.id === id); if (!r0) throw new Error('Không thấy ý tưởng ' + id);
+  const ch = rows_('channels').find(c => c.key === r0.key) || {}, pil = rows_('pillars').find(p => p.key === r0.key && p.pillar_id === r0.pillar_id) || {};
+  let outline = [], meta = []; try { outline = JSON.parse(r0.outline || '[]'); meta = JSON.parse(r0.links || '[]'); } catch (e) { }
+  const g = IDEA_GOALS[r0.goal] ? r0.goal : 'video-dai';
+  const how = {
+    'video-dai': 'KỊCH BẢN VIDEO YOUTUBE 5–8 phút: tiêu đề + 3 phương án tiêu đề khác, ý tưởng ảnh bìa, mở đầu 15 giây (móc câu), các đoạn có lời thoại + gợi ý hình minh hoạ, kết + lời kêu gọi, mô tả video có chỗ chèn link bài web, 8 thẻ tag.',
+    'shorts': 'KỊCH BẢN SHORTS ≤ 60 giây: câu móc 3 giây đầu, 4–6 câu thoại ngắn kèm hình, câu kết; tiêu đề ≤ 60 ký tự; 3 hashtag.',
+    'bai-web': 'BÀI WEB/BLOG 800–1200 chữ: tiêu đề SEO, mô tả 155 ký tự, mục lục, các phần có tiêu đề phụ, kết luận, phần "Nguồn tham khảo" (ghi rõ cần kiểm chứng).',
+    'bai-dang': 'BÀI ĐĂNG MẠNG XÃ HỘI (Facebook/Zalo): 2 phiên bản – ngắn (≤ 80 chữ) và vừa (≤ 200 chữ), câu mở gây chú ý, 3–5 hashtag, gợi ý ảnh kèm.',
+    'ung-dung': 'ĐẶC TẢ ỨNG DỤNG/CÔNG CỤ để đưa cho Claude xây: mục tiêu, người dùng, các màn hình, tính năng bắt buộc/sau này, dữ liệu cần lưu, cách chạy (trang web 1 tệp/PWA), tiêu chí hoàn thành; cuối cùng là một ĐOẠN YÊU CẦU sẵn để dán vào Claude.',
+    'bai-hat': 'BÀI HÁT: tên bài, thể loại + nhịp gợi ý, lời gồm 2 đoạn + điệp khúc + cầu nối, gợi ý giai điệu/hợp âm cơ bản, mô tả video YouTube ngắn.',
+    'khoa-hoc': 'BÀI GIẢNG: mục tiêu học, 5–8 phần nội dung, ví dụ thực tế, 5 câu hỏi kiểm tra có đáp án, gợi ý slide.',
+    'ghi-chu': 'GHI CHÚ TƯ LIỆU: tóm tắt 5 ý, điều cần kiểm chứng, có thể dùng cho kênh/chủ đề nào.'
+  }[g];
+  const prompt = 'Bạn viết cho chủ kênh "' + (ch.name || '') + '". Định hướng/giọng kênh: ' + (ch.note || '') + (pil.name ? '\nTrụ cột: ' + pil.name + ' – ' + pil.desc : '') +
+    '\nÝ tưởng: ' + r0.title + '\nNội dung gốc: """' + String(r0.text || '').slice(0, 3000) + '"""' + (outline.length ? '\nDàn ý: ' + outline.join(' / ') : '') +
+    (meta.length ? '\nNguồn kèm: ' + meta.map(m => m.title + ' ' + m.url).join(' ; ') : '') +
+    '\n\nHãy soạn ' + how + '\nViết tiếng Việt tự nhiên, đúng giọng kênh, không bịa số liệu/nghiên cứu; chỗ cần số liệu thì ghi [cần nguồn]. Trình bày bằng tiêu đề và gạch đầu dòng, không dùng bảng.';
+  const draft = aiCall_(prompt, [], { max_tokens: 3000 }).slice(0, 45000);
+  return withLock_(() => {
+    const list = rows_('ideas'), r = list.find(x => x.id === id);
+    r.draft = draft; r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
+  });
 }
 
 // Thêm ý tưởng. o = {text, links:[url], images:[{name, b64, thumb}], sug:{key,pillar_id,format,kind,title,reason,confidence}}
@@ -463,8 +494,9 @@ function addIdea(o) {
   // 2) tiêu đề đường dẫn
   const meta = linkMeta_(o.links);
   // 3) phân loại: AI nếu có key, không thì giữ đề xuất theo luật từ ứng dụng
-  let s = Object.assign({ key: '', pillar_id: '', format: 'dai', kind: 'video', title: '', reason: '', confidence: 0, outline: [] }, o.sug || {}, { by: 'luat' });
-  try { const a = aiClassify_(text, meta, imgs.map(x => x.b64)); if (a) s = a; } catch (e) { s.reason = (s.reason ? s.reason + ' ' : '') + '(AI chưa chạy được: ' + String(e.message).slice(0, 120) + ')'; }
+  let s = Object.assign({ goal: 'video-dai', key: '', pillar_id: '', format: 'dai', kind: 'video', title: '', reason: '', confidence: 0, outline: [] }, o.sug || {}, { by: 'luat' });
+  if (o.goal && IDEA_GOALS[o.goal]) s.goal = o.goal;
+  try { const a = aiClassify_(text, meta, imgs.map(x => x.b64), o.goal); if (a) s = a; } catch (e) { s.reason = (s.reason ? s.reason + ' ' : '') + '(AI chưa chạy được: ' + String(e.message).slice(0, 120) + ')'; }
   if (!s.title) s.title = ((meta[0] || {}).title || text.split('\n')[0] || 'Ý tưởng có ảnh').slice(0, 90);
   return withLock_(() => {
     ideaSheet_();
@@ -473,7 +505,7 @@ function addIdea(o) {
     const row = {
       id: 'yt-' + ('000' + n).slice(-4), created: new Date(), text: text, links: JSON.stringify(meta), images: JSON.stringify(saved),
       key: s.key, pillar_id: s.pillar_id, format: s.format, kind: s.kind, title: s.title, outline: JSON.stringify(s.outline || []),
-      reason: s.reason, confidence: s.confidence, by: s.by, status: 'moi', topic_id: '', updated: new Date()
+      reason: s.reason, confidence: s.confidence, by: s.by, status: 'moi', topic_id: '', updated: new Date(), goal: IDEA_GOALS[s.goal] ? s.goal : 'video-dai', draft: ''
     };
     append_('ideas', [row]);
     return ideaOut_(row);
@@ -483,7 +515,7 @@ function addIdea(o) {
 function updateIdea(id, f) {
   return withLock_(() => {
     const list = rows_('ideas'), r = list.find(x => x.id === id); if (!r) throw new Error('Không thấy ý tưởng ' + id);
-    ['key', 'pillar_id', 'format', 'kind', 'title', 'status', 'topic_id', 'text'].forEach(k => { if (f && f[k] !== undefined) r[k] = String(f[k]).slice(0, 8000); });
+    ['key', 'pillar_id', 'format', 'kind', 'title', 'status', 'topic_id', 'text', 'goal'].forEach(k => { if (f && f[k] !== undefined) r[k] = String(f[k]).slice(0, 8000); });
     if (IDEA_STATUS.indexOf(r.status) < 0) r.status = 'moi';
     r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
   });
@@ -492,14 +524,14 @@ function updateIdea(id, f) {
 // Nhờ AI xem lại một ý tưởng đã lưu (dùng lại ảnh trong Drive)
 function reclassifyIdea(id) {
   const r0 = rows_('ideas').find(x => x.id === id); if (!r0) throw new Error('Không thấy ý tưởng ' + id);
-  if (!P_().getProperty('GEMINI_API_KEY')) throw new Error('Chưa có GEMINI_API_KEY trong Script Properties.');
+  if (!hasAi_()) throw new Error('Chưa nhập API key AI (Kết nối › Cài đặt AI).');
   let imgs = []; try { imgs = JSON.parse(r0.images || '[]'); } catch (e) { }
   const b64 = imgs.slice(0, 3).map(im => { try { return Utilities.base64Encode(DriveApp.getFileById(im.id).getBlob().getBytes()); } catch (e) { return null; } }).filter(Boolean);
   let meta = []; try { meta = JSON.parse(r0.links || '[]'); } catch (e) { }
-  const a = aiClassify_(r0.text, meta, b64);
+  const a = aiClassify_(r0.text, meta, b64, r0.goal);
   return withLock_(() => {
     const list = rows_('ideas'), r = list.find(x => x.id === id);
-    Object.assign(r, { key: a.key, pillar_id: a.pillar_id, format: a.format, kind: a.kind, title: a.title, outline: JSON.stringify(a.outline), reason: a.reason, confidence: a.confidence, by: 'ai', updated: new Date() });
+    Object.assign(r, { goal: a.goal, key: a.key, pillar_id: a.pillar_id, format: a.format, kind: a.kind, title: a.title, outline: JSON.stringify(a.outline), reason: a.reason, confidence: a.confidence, by: 'ai', updated: new Date() });
     writeAll_('ideas', list); return ideaOut_(r);
   });
 }
@@ -510,6 +542,209 @@ function markIdeaTopic_(ideaId, topicId) {
   const list = rows_('ideas'), r = list.find(x => x.id === ideaId); if (!r) return;
   r.status = 'da-chuyen'; r.topic_id = topicId; r.updated = new Date(); writeAll_('ideas', list);
 }
+
+
+/**
+ * LA BÀN KÊNH (LBK) – phần 4: TRÍ TUỆ NHÂN TẠO (API do anh nhập trong ứng dụng › Kết nối › Cài đặt AI).
+ * - Nhà cung cấp mặc định: Claude (key tạo ở platform.claude.com › API keys, dạng sk-ant-…; tính tiền theo tín dụng
+ *   trả trước của Claude Console, KHÔNG nằm trong gói Claude Pro/Max). Dự phòng: Gemini (aistudio.google.com).
+ * - Key lưu trong Script Properties (CLAUDE_API_KEY / GEMINI_API_KEY), không bao giờ trả nguyên key về ứng dụng.
+ * - Đổi key bất cứ lúc nào: nhập key mới › Lưu (ghi đè); Xoá key: nút "Xoá key".
+ */
+const AI_DEFAULT_MODEL = { claude: 'claude-haiku-5-5', gemini: 'gemini-flash-latest' };
+const AI_KEY_PROP = { claude: 'CLAUDE_API_KEY', gemini: 'GEMINI_API_KEY' };
+
+function aiProvider_() {
+  const p = P_().getProperty('AI_PROVIDER');
+  if (p && AI_KEY_PROP[p]) return p;
+  return P_().getProperty('CLAUDE_API_KEY') ? 'claude' : P_().getProperty('GEMINI_API_KEY') ? 'gemini' : 'claude';
+}
+function aiModel_() { return P_().getProperty('AI_MODEL_' + aiProvider_()) || AI_DEFAULT_MODEL[aiProvider_()]; }
+function hasAi_() { return !!P_().getProperty(AI_KEY_PROP[aiProvider_()]); }
+
+// Trạng thái cho ứng dụng (không lộ key)
+function getAiSettings() {
+  const p = aiProvider_(), k = P_().getProperty(AI_KEY_PROP[p]) || '';
+  let last = {}; try { last = JSON.parse(P_().getProperty('AI_LAST_TEST') || '{}'); } catch (e) { }
+  return {
+    provider: p, model: aiModel_(), hasKey: !!k, keyTail: k ? '…' + k.slice(-4) : '',
+    others: Object.keys(AI_KEY_PROP).filter(x => x !== p && P_().getProperty(AI_KEY_PROP[x])), lastTest: last
+  };
+}
+
+// o = {provider, key?, model?, clear?}
+function setAiSettings(o) {
+  o = o || {};
+  const p = AI_KEY_PROP[o.provider] ? o.provider : aiProvider_();
+  P_().setProperty('AI_PROVIDER', p);
+  if (o.clear) P_().deleteProperty(AI_KEY_PROP[p]);
+  const key = String(o.key || '').trim();
+  if (key) {
+    if (p === 'claude' && !/^sk-ant-[\w-]{20,}$/.test(key)) throw new Error('Key Claude phải bắt đầu bằng "sk-ant-" (sao chép đủ cả chuỗi).');
+    if (p === 'gemini' && key.length < 20) throw new Error('Key Gemini có vẻ chưa đủ.');
+    P_().setProperty(AI_KEY_PROP[p], key);
+    P_().deleteProperty('AI_LAST_TEST');
+  }
+  if (o.model !== undefined) { const m = String(o.model).trim(); if (m) P_().setProperty('AI_MODEL_' + p, m); else P_().deleteProperty('AI_MODEL_' + p); }
+  return getAiSettings();
+}
+
+function testAi() {
+  const t0 = Date.now();
+  let r;
+  try { r = { ok: true, reply: aiCall_('Trả lời đúng một từ: OK', [], { max_tokens: 10 }).trim().slice(0, 40) }; }
+  catch (e) { r = { ok: false, error: e.message }; }
+  r.ms = Date.now() - t0; r.model = aiModel_(); r.provider = aiProvider_(); r.at = new Date().toISOString();
+  P_().setProperty('AI_LAST_TEST', JSON.stringify(r));
+  return r;
+}
+
+// Gọi AI, trả về chữ. imagesB64: [base64 jpeg]. opts: {max_tokens, json}
+function aiCall_(prompt, imagesB64, opts) {
+  opts = opts || {}; imagesB64 = (imagesB64 || []).slice(0, 3);
+  const p = aiProvider_(), key = P_().getProperty(AI_KEY_PROP[p]), model = aiModel_();
+  if (!key) throw new Error('Chưa nhập API key ' + (p === 'claude' ? 'Claude' : 'Gemini') + ' (Kết nối › Cài đặt AI).');
+  let r, j;
+  if (p === 'claude') {
+    const content = imagesB64.map(b => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b } })).concat([{ type: 'text', text: prompt }]);
+    r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      payload: JSON.stringify({ model: model, max_tokens: opts.max_tokens || 1500, messages: [{ role: 'user', content: content }] })
+    });
+    j = JSON.parse(r.getContentText() || '{}');
+    if (j.error || r.getResponseCode() >= 400) throw new Error(aiErr_(r.getResponseCode(), (j.error && j.error.message) || ''));
+    return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  }
+  const parts = [{ text: prompt }].concat(imagesB64.map(b => ({ inline_data: { mime_type: 'image/jpeg', data: b } })));
+  const gc = { temperature: 0.3, maxOutputTokens: opts.max_tokens || 1500 }; if (opts.json) gc.responseMimeType = 'application/json';
+  r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
+    payload: JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: gc })
+  });
+  j = JSON.parse(r.getContentText() || '{}');
+  if (j.error) throw new Error(aiErr_(r.getResponseCode(), j.error.message || ''));
+  return (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(x => x.text || '').join('');
+}
+
+function aiErr_(code, msg) {
+  const m = String(msg || '');
+  if (code === 401 || /invalid x-api-key|API key not valid|authentication/i.test(m)) return 'API key sai, hết hạn hoặc đã bị thu hồi – vào Kết nối › Cài đặt AI để thay key mới.';
+  if (/credit balance|billing|quota|insufficient/i.test(m) || code === 402) return 'Tài khoản API hết tín dụng/hạn mức – nạp thêm ở Claude Console (Billing) hoặc đổi key khác.';
+  if (code === 404 || /model/i.test(m) && /not.?found|does not exist/i.test(m)) return 'Không có model "' + aiModel_() + '" – để trống ô Model để dùng mặc định.';
+  if (code === 429) return 'AI đang quá tải hoặc vượt giới hạn – thử lại sau ít phút.';
+  return 'AI lỗi (' + code + '): ' + m.slice(0, 160);
+}
+
+// Gọi AI và đọc JSON trong câu trả lời
+function aiJson_(prompt, imagesB64, maxTokens) {
+  const t = aiCall_(prompt + '\nChỉ trả về JSON hợp lệ, không thêm lời nào khác.', imagesB64, { json: true, max_tokens: maxTokens || 1200 });
+  const s = t.indexOf('{'), e = t.lastIndexOf('}');
+  if (s < 0 || e < s) throw new Error('AI không trả JSON.');
+  return JSON.parse(t.slice(s, e + 1));
+}
+
+// Nhận xét số liệu kênh: summary là đoạn chữ ứng dụng tóm tắt (số đã tính sẵn). Trả về chữ (gạch đầu dòng).
+function aiReview(summary) {
+  const prompt = 'Bạn là chuyên gia phát triển kênh YouTube tiếng Việt, nói thẳng, cụ thể, dựa trên số. Dưới đây là số liệu kênh của chủ kênh:\n' +
+    String(summary || '').slice(0, 12000) +
+    '\n\nViết bằng tiếng Việt, gọn: (1) 3 nhận xét quan trọng nhất (có số), (2) 3 việc nên làm ngay tuần này (cụ thể: tiêu đề, ảnh bìa, độ dài, chủ đề, lịch đăng), ' +
+    '(3) 2 chủ đề nên làm tiếp vì số liệu ủng hộ. Không bịa số không có trong dữ liệu; chỗ nào thiếu dữ liệu thì nói cần thêm gì. Dùng gạch đầu dòng, không quá 250 chữ.';
+  return aiCall_(prompt, [], { max_tokens: 1200 });
+}
+
+
+/**
+ * LA BÀN KÊNH (LBK) – phần 5: YOUTUBE ANALYTICS (365 ngày theo ngày, từng video, nguồn xem, theo loại nội dung) (số liệu nội bộ của kênh: thời gian xem, % xem, sub tăng/giảm, nguồn lưu lượng).
+ * Cần bật 1 lần trong trình soạn Apps Script: Dịch vụ (Services) › + › "YouTube Analytics API" › Thêm,
+ * rồi chạy hàm batPhanTich › Cho phép. Sau đó tự lấy mỗi ngày lúc ~6 giờ sáng, hoặc bấm "Lấy số" trong ứng dụng.
+ * Lưu ý: tài khoản chạy Apps Script phải là CHỦ/quản lý kênh. Kênh thương hiệu (Brand Account) có thể báo
+ * "Forbidden" – ứng dụng ghi rõ lỗi theo từng kênh (Script Property YA_STATUS).
+ */
+const YA_TABS = {
+  ya_daily: ['date', 'key', 'views', 'minutes', 'avg_dur', 'avg_pct', 'subs_gained', 'subs_lost', 'likes', 'comments', 'shares'],
+  ya_videos: ['key', 'video_id', 'views', 'minutes', 'avg_dur', 'avg_pct', 'likes', 'comments', 'shares', 'subs_gained', 'updated'],
+  ya_traffic: ['key', 'source', 'views', 'minutes', 'updated'],
+  ya_type: ['key', 'period', 'type', 'views', 'minutes', 'updated'] // theo loại nội dung (video dài / Shorts / trực tiếp) – kiểm tra điều kiện kiếm tiền
+};
+
+function yaSheet_(name) {
+  let s = sh_(name);
+  if (!s) { s = ss_().insertSheet(name); s.setFrozenRows(1); }
+  s.getRange(1, 1, 1, YA_TABS[name].length).setValues([YA_TABS[name]]).setFontWeight('bold');
+  if (name === 'ya_daily') s.getRange('A:A').setNumberFormat('@'); // giữ ngày dạng chữ, tránh lệch múi giờ
+  return s;
+}
+function yaWrite_(name, key, rows) { // thay toàn bộ dòng của một kênh
+  const s = yaSheet_(name), h = YA_TABS[name];
+  const keep = rows_(name).filter(r => r.key !== key);
+  const all = keep.concat(rows), data = all.map(o => h.map(k => o[k] === undefined || o[k] === null ? '' : o[k]));
+  if (s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, h.length).clearContent();
+  if (data.length) s.getRange(2, 1, data.length, h.length).setValues(data);
+}
+function ymd_(d) { return Utilities.formatDate(d, 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd'); }
+function yaQuery_(ids, q) {
+  const r = YouTubeAnalytics.Reports.query(Object.assign({ ids: ids }, q));
+  const cols = (r.columnHeaders || []).map(c => c.name);
+  return (r.rows || []).map(row => { const o = {}; cols.forEach((c, i) => o[c] = row[i]); return o; });
+}
+
+// Chạy tay 1 lần sau khi bật dịch vụ YouTube Analytics API: cấp quyền + lấy số lần đầu + đặt lịch hằng ngày.
+function batPhanTich() {
+  if (typeof YouTubeAnalytics === 'undefined') throw new Error('Chưa bật dịch vụ: Apps Script › Dịch vụ (Services) › + › YouTube Analytics API › Thêm.');
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'collectAnalytics').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('collectAnalytics').timeBased().everyDays(1).atHour(6).create();
+  const msg = collectAnalytics(); Logger.log(msg); return msg;
+}
+
+function collectAnalytics() {
+  if (typeof YouTubeAnalytics === 'undefined') throw new Error('Chưa bật dịch vụ YouTube Analytics API trong Apps Script (Dịch vụ › + › YouTube Analytics API), rồi chạy batPhanTich.');
+  const end = new Date(Date.now() - 864e5), start90 = new Date(Date.now() - 90 * 864e5), start365 = new Date(Date.now() - 365 * 864e5), now = new Date();
+  const status = {}, out = [];
+  rows_('channels').filter(c => c.channel_id).forEach(c => {
+    const ids = 'channel==' + c.channel_id;
+    try {
+      const daily = yaQuery_(ids, { startDate: ymd_(start365), endDate: ymd_(end), dimensions: 'day', sort: 'day',
+        metrics: 'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,comments,shares' })
+        .map(o => ({ date: o.day, key: c.key, views: o.views, minutes: o.estimatedMinutesWatched, avg_dur: o.averageViewDuration, avg_pct: o.averageViewPercentage,
+          subs_gained: o.subscribersGained, subs_lost: o.subscribersLost, likes: o.likes, comments: o.comments, shares: o.shares }));
+      const vids = yaQuery_(ids, { startDate: '2008-01-01', endDate: ymd_(end), dimensions: 'video', sort: '-views', maxResults: 200,
+        metrics: 'views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained' })
+        .map(o => ({ key: c.key, video_id: o.video, views: o.views, minutes: o.estimatedMinutesWatched, avg_dur: o.averageViewDuration, avg_pct: o.averageViewPercentage,
+          likes: o.likes, comments: o.comments, shares: o.shares, subs_gained: o.subscribersGained, updated: now }));
+      const traffic = yaQuery_(ids, { startDate: ymd_(start90), endDate: ymd_(end), dimensions: 'insightTrafficSourceType', sort: '-views', metrics: 'views,estimatedMinutesWatched' })
+        .map(o => ({ key: c.key, source: o.insightTrafficSourceType, views: o.views, minutes: o.estimatedMinutesWatched, updated: now }));
+      let types = []; // dimension creatorContentType: VIDEO_ON_DEMAND, SHORTS, LIVE_STREAM… (lỗi thì bỏ qua)
+      [['365', start365], ['90', start90]].forEach(([per, st]) => { try {
+        types = types.concat(yaQuery_(ids, { startDate: ymd_(st), endDate: ymd_(end), dimensions: 'creatorContentType', metrics: 'views,estimatedMinutesWatched' })
+          .map(o => ({ key: c.key, period: per, type: o.creatorContentType, views: o.views, minutes: o.estimatedMinutesWatched, updated: now })));
+      } catch (e) { } });
+      yaWrite_('ya_daily', c.key, daily); yaWrite_('ya_videos', c.key, vids); yaWrite_('ya_traffic', c.key, traffic); yaWrite_('ya_type', c.key, types);
+      status[c.key] = { ok: true, msg: daily.length + ' ngày · ' + vids.length + ' video', at: now.toISOString() };
+    } catch (e) {
+      const m = String(e.message || e);
+      status[c.key] = { ok: false, at: now.toISOString(), msg: /forbidden|permission|403/i.test(m)
+        ? 'Không có quyền đọc Analytics kênh này (thường do kênh thương hiệu/tài khoản khác sở hữu). Chi tiết: ' + m.slice(0, 120) : m.slice(0, 200) };
+    }
+    out.push(c.key + ': ' + status[c.key].msg);
+  });
+  P_().setProperty('YA_STATUS', JSON.stringify(status)); P_().setProperty('YA_LAST', String(Date.now()));
+  return 'Analytics – ' + out.join(' | ');
+}
+
+// Dữ liệu cho tab "Phân tích" (tải riêng, không nằm trong getAll)
+function getAnalytics() {
+  let st = {}; try { st = JSON.parse(P_().getProperty('YA_STATUS') || '{}'); } catch (e) { }
+  const g = n => sh_(n) ? rows_(n) : [];
+  return {
+    enabled: typeof YouTubeAnalytics !== 'undefined', last: +P_().getProperty('YA_LAST') || 0, status: st,
+    daily: g('ya_daily').map(r => [r.date instanceof Date ? ymd_(r.date) : String(r.date).slice(0, 10), r.key, +r.views || 0, +r.minutes || 0, +r.avg_dur || 0, +r.avg_pct || 0, +r.subs_gained || 0, +r.subs_lost || 0, +r.likes || 0, +r.comments || 0, +r.shares || 0]),
+    videos: g('ya_videos').map(r => [r.key, r.video_id, +r.views || 0, +r.minutes || 0, +r.avg_dur || 0, +r.avg_pct || 0, +r.likes || 0, +r.comments || 0, +r.shares || 0, +r.subs_gained || 0]),
+    traffic: g('ya_traffic').map(r => [r.key, r.source, +r.views || 0, +r.minutes || 0]),
+    types: g('ya_type').map(r => [r.key, String(r.period), r.type, +r.views || 0, +r.minutes || 0])
+  };
+}
+function collectAnalyticsNow() { const msg = withLock_(() => collectAnalytics()); return { msg: msg, data: getAnalytics() }; }
 
 
 // Dữ liệu khởi đầu (chỉ nạp khi tab channels còn trống)
