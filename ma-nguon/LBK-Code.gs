@@ -291,10 +291,22 @@ function saveTopics(arr) { return withLock_(() => { const list = rows_('topics')
 
 function saveChannel(key, f) {
   return withLock_(() => {
-    const list = rows_('channels'); let c = list.find(x => x.key === key);
-    if (!c) { if (!f || !f.handle) throw new Error('Kênh mới cần @handle.'); c = { key: key, channel_id: '', status: '' }; list.push(c); }
-    ['handle', 'role', 'website', 'goal_long', 'goal_shorts', 'color', 'mode', 'note'].forEach(k => { if (f && f[k] !== undefined) c[k] = f[k]; });
+    const list = rows_('channels'); let c = list.find(x => x.key === key), isNew = false;
+    if (!c) {
+      if (!/^[a-z0-9]{2,12}$/.test(String(key || ''))) throw new Error('Mã kênh chỉ gồm 2–12 chữ thường không dấu hoặc số.');
+      if (!f || !f.handle) throw new Error('Kênh mới cần @handle.');
+      const h = '@' + String(f.handle).trim().replace(/^@/, '');
+      if (list.some(x => String(x.handle).toLowerCase() === h.toLowerCase())) throw new Error('Kênh ' + h + ' đã có trong La Bàn Kênh.');
+      f.handle = h; c = { key: key, channel_id: '', name: String(f.name || h).slice(0, 80), status: '' }; list.push(c); isNew = true;
+    }
+    ['handle', 'role', 'website', 'goal_long', 'goal_shorts', 'color', 'mode', 'note'].forEach(k => { if (f && f[k] !== undefined) c[k] = typeof f[k] === 'string' ? f[k].slice(0, 1000) : f[k]; });
     if (f && f.handle && f.reset_id) c.channel_id = '';
+    if (isNew || !c.channel_id) { // tìm ID kênh ngay để biết handle đúng chưa (lỗi API không chặn việc lưu)
+      try {
+        const it = (yt_('channels', { part: 'snippet', forHandle: c.handle }).items || [])[0];
+        if (it) { c.channel_id = it.id; c.status = 'OK'; if (isNew && !f.name) c.name = it.snippet.title; } else c.status = 'Không tìm thấy handle';
+      } catch (e) { c.status = 'Chưa kiểm tra: ' + String(e.message).slice(0, 80); }
+    }
     writeAll_('channels', list); return clean_(c);
   });
 }

@@ -199,7 +199,7 @@ function vOverview() {
   const wkEnd = new Date(+today() + 14 * 864e5);
   const thisWeek = D.topics.filter(t => open(t) && t.planned && new Date(t.planned) >= today() && new Date(t.planned) < wkEnd).sort((a, b) => a.planned.localeCompare(b.planned));
   const lc = D.meta.last_collect ? new Date(D.meta.last_collect).toLocaleString('vi-VN') : 'chưa';
-  return '<h1>Tổng quan</h1><p class="mu s">Số liệu YouTube cập nhật lần cuối: ' + lc + '. Kênh mới: giai đoạn đầu ưu tiên <b>kỷ luật đăng + giữ trụ cột</b>; phân tích sâu sau khi mỗi kênh có 30–50 video.</p>' +
+  return '<div class="row" style="justify-content:space-between;align-items:center"><h1>Tổng quan</h1><button class="btn sm" data-act="addch">+ Kênh</button></div><p class="mu s">Số liệu YouTube cập nhật lần cuối: ' + lc + '. Kênh mới: giai đoạn đầu ưu tiên <b>kỷ luật đăng + giữ trụ cột</b>; phân tích sâu sau khi mỗi kênh có 30–50 video.</p>' +
     '<div class="grid">' + D.channels.map(chCard).join('') + '</div>' +
     '<div class="card" style="margin-top:14px"><h2>Sắp tới – 14 ngày</h2>' + (od ? '<p class="bad s">⚠ ' + od + ' chủ đề quá hạn – xem <a href="#lich">Lịch đăng</a>.</p>' : '') +
     (thisWeek.length ? '<ul class="list">' + thisWeek.map(t => calItem(t)).join('') + '</ul>' : '<p class="mu s">Không có chủ đề nào xếp lịch trong 14 ngày tới.</p>') + '</div>';
@@ -217,7 +217,7 @@ function vChannel(k) {
   const tOpt = sel => '<option value="">– chủ đề –</option>' + tps.filter(t => t.status !== 'luu-tru').map(t => '<option value="' + esc(t.id) + '"' + (t.id === sel ? ' selected' : '') + '>' + esc(t.title.slice(0, 60)) + '</option>').join('');
   const short = vs.filter(v => v.isShort), long = vs.filter(v => !v.isShort);
   const medv = a => nf(Math.round(med(a.map(v => v.views).sort((x, y) => x - y))));
-  return '<div class="ch-head"><div class="av" style="background:' + esc(c.color) + '">' + esc(c.name[0]) + '</div><div><h1>' + esc(c.name) + '</h1><div class="s mu">' + esc(c.handle) + ' · ' + esc(c.role) + (c.website ? ' · <a href="' + esc(c.website) + '" target="_blank" rel="noopener">' + esc(c.website) + '</a>' : '') + ' · <a href="https://www.youtube.com/' + esc(c.handle) + '" target="_blank" rel="noopener">YouTube</a></div></div></div>' +
+  return '<div class="ch-head"><div class="av" style="background:' + esc(c.color) + '">' + esc(c.name[0]) + '</div><div><h1>' + esc(c.name) + '</h1><div class="s mu">' + esc(c.handle) + (c.role ? ' · ' + esc(c.role) : '') + (c.website ? ' · <a href="' + esc(c.website) + '" target="_blank" rel="noopener">' + esc(c.website) + '</a>' : '') + ' · <a href="https://www.youtube.com/' + esc(c.handle) + '" target="_blank" rel="noopener">YouTube</a></div></div></div>' +
     (c.note ? '<div class="note s">' + esc(c.note) + '</div>' : '') +
     (w.length ? '<div class="card" style="margin-bottom:14px"><h2>Cảnh báo giữ hướng</h2><ul class="list s">' + w.map(x => '<li class="' + x[0] + '">⚠ ' + esc(x[1]) + '</li>').join('') + '</ul></div>' : '') +
     '<div class="grid2"><div class="card"><h2>Bản đồ trụ cột</h2>' + pillarBar(c) + '<table style="margin-top:8px"><tr><th>Trụ cột</th><th class="n">Chủ đề + video</th><th class="n">Hiện tại</th><th class="n">Mục tiêu</th></tr>' +
@@ -317,20 +317,39 @@ function pillarsForm(k) {
   $('#dlg').showModal();
 }
 function slug(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'tru-cot'; }
+const NEW_COLORS = ['#7c5cff', '#e0a100', '#00a3a3', '#d9480f', '#2b8a3e', '#c2255c'];
 function channelForm(k) {
-  const c = CH(k), f = $('#frm');
-  f.innerHTML = '<h2>Kênh – ' + esc(c.name) + '</h2><label>@handle<input name="handle" value="' + esc(c.handle) + '"></label>' +
-    '<p class="s mu" style="margin:0">Đổi handle trên YouTube không cần sửa ở đây (ứng dụng theo dõi bằng ID kênh); sửa để hiển thị đúng.</p>' +
+  const isNew = !k, f = $('#frm');
+  const c = isNew ? {key: '', handle: '', name: '', role: '', website: '', goal_long: 1, goal_shorts: 1, mode: 'dinh-huong', note: '',
+    color: NEW_COLORS.find(x => !D.channels.some(ch => ch.color === x)) || NEW_COLORS[0]} : CH(k);
+  f.innerHTML = '<h2>' + (isNew ? 'Thêm kênh' : 'Kênh – ' + esc(c.name)) + '</h2><label>@handle' + (isNew ? ' (bắt buộc)' : '') + '<input name="handle" value="' + esc(c.handle) + '" placeholder="@tenkenh"' + (isNew ? ' required' : '') + '></label>' +
+    (isNew ? '<div class="two"><label>Tên hiển thị<input name="name" placeholder="Để trống = lấy theo YouTube"></label><label>Mã kênh (ngắn)<input name="key" required pattern="[a-z0-9]{2,12}" placeholder="vd. con"></label></div>' +
+      '<p class="s mu" style="margin:0">Mã kênh dùng làm đầu mã chủ đề (vd. <code>con-001</code>), đặt rồi không đổi được.</p>'
+      : '<p class="s mu" style="margin:0">Đổi handle trên YouTube không cần sửa ở đây (ứng dụng theo dõi bằng ID kênh); sửa để hiển thị đúng.</p>') +
     '<div class="two"><label>Vai trò<input name="role" value="' + esc(c.role) + '"></label><label>Trang web<input name="website" value="' + esc(c.website) + '" placeholder="https://…/"></label></div>' +
     '<div class="two"><label>Mục tiêu video dài/tuần<input type="number" min="0" name="goal_long" value="' + c.goal_long + '"></label><label>Mục tiêu Shorts/tuần<input type="number" min="0" name="goal_shorts" value="' + c.goal_shorts + '"></label></div>' +
     '<div class="two"><label>Chế độ<select name="mode"><option value="dinh-huong">Có định hướng (cảnh báo lệch)</option><option value="tu-do">Tự do (không cảnh báo)</option></select></label><label>Màu<input type="color" name="color" value="' + esc(c.color) + '"></label></div>' +
     '<label>Ghi chú định hướng<textarea name="note" rows="3">' + esc(c.note) + '</textarea></label>' +
-    '<div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Huỷ</button><button class="btn pri" value="ok">Lưu</button></div>';
+    '<div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Huỷ</button><button class="btn pri" value="ok">' + (isNew ? 'Thêm kênh' : 'Lưu') + '</button></div>';
   f.mode.value = c.mode || 'dinh-huong';
+  if (isNew) f.handle.oninput = () => { if (!f.key.dataset.touched) f.key.value = slug(f.handle.value.replace(/^@/, '')).replace(/-/g, '').slice(0, 12); };
+  if (isNew) f.key.oninput = () => { f.key.dataset.touched = 1; };
   f.onsubmit = async ev => {
     if (ev.submitter && ev.submitter.value !== 'ok') return;
     const o = Object.fromEntries(new FormData(f)); o.goal_long = +o.goal_long; o.goal_shorts = +o.goal_shorts;
-    try { if (!DEMO) await api('saveChannel', [k, o]); Object.assign(c, o); toast(DEMO ? 'Đã lưu tạm.' : 'Đã lưu.'); render(); } catch (e) { toast(e.message, 5000); }
+    if (!isNew) {
+      try { if (!DEMO) await api('saveChannel', [k, o]); Object.assign(c, o); toast(DEMO ? 'Đã lưu tạm.' : 'Đã lưu.'); render(); } catch (e) { toast(e.message, 5000); }
+      return;
+    }
+    const nk = o.key.trim().toLowerCase(); delete o.key; o.handle = '@' + o.handle.trim().replace(/^@/, '');
+    if (D.channels.some(x => x.key === nk)) { ev.preventDefault(); return toast('Mã kênh "' + nk + '" đã dùng – chọn mã khác.', 5000); }
+    if (D.channels.some(x => String(x.handle).toLowerCase() === o.handle.toLowerCase())) { ev.preventDefault(); return toast('Kênh ' + o.handle + ' đã có.', 5000); }
+    try {
+      const r = DEMO ? Object.assign({key: nk, channel_id: '', status: ''}, o, {name: o.name || o.handle}) : await api('saveChannel', [nk, o]);
+      D.channels.push(Object.assign({}, r, {goal_long: +r.goal_long || 0, goal_shorts: +r.goal_shorts || 0}));
+      location.hash = '#kenh/' + nk; render();
+      toast(DEMO ? 'Đã thêm tạm (dữ liệu mẫu).' : r.status === 'OK' ? 'Đã thêm kênh. Bấm "Sửa trụ cột", rồi ↻ Cập nhật để lấy video.' : '⚠ Đã thêm nhưng: ' + (r.status || 'chưa kiểm tra handle'), 7000);
+    } catch (e) { toast(e.message, 6000); }
   };
   $('#dlg').showModal();
 }
@@ -366,7 +385,7 @@ document.addEventListener('click', e => {
   const tc = e.target.closest('[data-tid]'); if (tc) { const t = D.topics.find(x => x.id === tc.dataset.tid); if (t) topicForm(Object.assign({}, t)); return; }
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
-  if (act === 'pillars') pillarsForm(a.dataset.k); else if (act === 'channel') channelForm(a.dataset.k); else if (act === 'import') importForm();
+  if (act === 'pillars') pillarsForm(a.dataset.k); else if (act === 'channel') channelForm(a.dataset.k); else if (act === 'addch') channelForm(); else if (act === 'import') importForm();
   else if (act === 'disconnect') { setConn(null); location.hash = '#tong-quan'; location.reload(); }
 });
 document.addEventListener('change', async e => {
