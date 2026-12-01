@@ -113,7 +113,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = n => (n == null || n === '' || isNaN(n)) ? '–' : Number(n).toLocaleString('vi-VN');
 const nk = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' tr' : n >= 1e4 ? Math.round(n / 1e3) + ' N' : nf(n); };
-const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-01 19:57';
+const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-01 20:20';
 let D = null, DEMO = false, CONN = null;
 const STATUS = [['y-tuong','Ý tưởng'],['nghien-cuu','Nghiên cứu'],['kich-ban','Kịch bản'],['giong','Giọng đọc'],['video','Dựng video'],['cho-dang','Chờ đăng'],['da-dang','Đã đăng'],['luu-tru','Lưu trữ']];
 const STN = Object.fromEntries(STATUS);
@@ -1022,7 +1022,7 @@ async function boot() {
   render();
 }
 boot();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(r => r.update()).catch(() => {});
 </script>
 </body>
 </html>
