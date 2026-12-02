@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  LA BÀN KÊNH (LBK) – MÃ NGUỒN MỘT FILE cho Google Apps Script · bản 2026-12-02-0724
+ *  LA BÀN KÊNH (LBK) – MÃ NGUỒN MỘT FILE cho Google Apps Script · bản 2026-12-02-0757
  *  Ứng dụng: https://lbk.gieomamsuckhoe.com · Dự án RIÊNG, không dùng chung với MYT/QSK.
  * ============================================================================
  *  1. Tài khoản Google sở hữu các kênh › Google Sheet mới "LBK · La Bàn Kênh – Dữ liệu"
@@ -28,7 +28,7 @@ const LBK_TABS = {
   topics: ['id', 'key', 'pillar_id', 'title', 'format', 'status', 'planned', 'web_url', 'video_id', 'notes', 'updated'],
   video_daily: ['timestamp', 'video_id', 'key', 'age_h', 'views', 'likes', 'comments'], // giai đoạn B: video < 7 ngày tuổi
   refs: ['key', 'handle', 'channel_id', 'name', 'note'], // giai đoạn B: kênh đối chiếu (tùy chọn)
-  ideas: ['id', 'created', 'text', 'links', 'images', 'key', 'pillar_id', 'format', 'kind', 'title', 'outline', 'reason', 'confidence', 'by', 'status', 'topic_id', 'updated', 'goal', 'draft', 'voice'] // sổ ý tưởng (cột mới thêm ở cuối)
+  ideas: ['id', 'created', 'text', 'links', 'images', 'key', 'pillar_id', 'format', 'kind', 'title', 'outline', 'reason', 'confidence', 'by', 'status', 'topic_id', 'updated', 'goal', 'draft', 'voice', 'web_url', 'web_at'] // sổ ý tưởng (cột mới thêm ở cuối)
 };
 const LBK_SHORTS_MAX_S = 180;
 
@@ -250,7 +250,8 @@ function doPost(e) {
     const real = P_().getProperty('APP_TOKEN');
     if (!real || !b.t || b.t !== real) throw new Error('Mã truy cập không đúng hoặc đã đổi. Hãy kết nối lại bằng liên kết mới (chạy layLienKetUngDung).');
     const ACTIONS = { getAll, saveTopic, saveTopics, saveChannel, savePillars, tagVideo, tagVideos, collectNow, getIdeas, addIdea, updateIdea, reclassifyIdea, draftIdea,
-      getAiSettings, setAiSettings, testAi, aiReview, getAnalytics, collectAnalyticsNow };
+      getAiSettings, setAiSettings, testAi, aiReview, getAnalytics, collectAnalyticsNow,
+      saveIdeaDraft, reviseDraft, getWebSettings, setWebSettings, testWeb, webPreview, webPublish };
     const f = ACTIONS[b.a]; if (!f) throw new Error('Thao tác không hợp lệ: ' + b.a);
     out = { ok: true, result: f.apply(null, Array.isArray(b.args) ? b.args : []) };
   } catch (err) { out = { ok: false, error: err.message }; }
@@ -276,7 +277,7 @@ function getAll() {
   return {
     channels: rows_('channels').map(c => { const o = clean_(c); if (!o.voice) o.voice = JSON.stringify(voiceOf_(c)); return o; }), pillars: rows_('pillars').map(clean_), topics: rows_('topics').map(clean_),
     snapshots: snaps, videos: vids, video_daily: daily,
-    meta: { last_collect: +P_().getProperty('LAST_COLLECT') || 0, sheet_url: ss_().getUrl(), shorts_max_s: LBK_SHORTS_MAX_S, ai: { provider: aiProvider_(), hasKey: hasAi_() }, ya_last: +P_().getProperty('YA_LAST') || 0 }
+    meta: { last_collect: +P_().getProperty('LAST_COLLECT') || 0, sheet_url: ss_().getUrl(), shorts_max_s: LBK_SHORTS_MAX_S, ai: { provider: aiProvider_(), hasKey: hasAi_() }, web: { hasToken: !!ghTok_(), sites: Object.keys(WEB_SITES) }, ya_last: +P_().getProperty('YA_LAST') || 0 }
   };
 }
 
@@ -794,6 +795,325 @@ function apDungGiongMoi() {
   const pl = rows_('pillars'); pl.forEach(p => { if (p.key === 'bep' && p.pillar_id === 'nau-lanh' && /Hải Phòng/.test(String(p.desc))) { const s = LBK_SEED.pillars.find(x => x.key === 'bep' && x.pillar_id === 'nau-lanh'); if (s) p.desc = s.desc; } });
   writeAll_('pillars', pl);
   Logger.log('Đã ghi giọng văn cho ' + n + ' kênh.'); return n;
+}
+
+
+/**
+ * LA BÀN KÊNH (LBK) – phần 7: SỬA BÀI + ĐĂNG BÀI WEB (GitHub) – giai đoạn A của "làm từ điện thoại" (lần 24).
+ * - Sửa bản nháp ngay trong ứng dụng (saveIdeaDraft), nhờ AI sửa theo lời dặn (reviseDraft – trả chữ, không tự ghi).
+ * - Đăng bài lên trang web của kênh: dựng trang HTML đúng khuôn từng trang → MỘT commit vào kho GitHub
+ *   (bài + sitemap + mục lục) bằng GitHub token của anh (Script Properties: GITHUB_TOKEN, nhập trong ứng dụng › Kết nối).
+ * - Không bao giờ ghi đè bài làm tay: chỉ ghi đè bài do chính LBK đăng (có trong lbk-bai.json / dòng "lbk:" của Bếp).
+ * - Còn "[cần nguồn]" trong bài thì không cho đăng.
+ */
+const WEB_SITES = {
+  gm: {
+    repo: 'nguyenducdungvn/gieomamsuckhoe-web', branch: 'main', base: 'https://gieomamsuckhoe.com/', kind: 'nha', dir: 'bai-viet',
+    name: 'Gieo Mầm Sức Khỏe', color: '#0F8A5F', logo: 'img/logo.svg', og: '', site: 'gieomam', home: '← Về trang chủ Gieo Mầm Sức Khỏe',
+    mienTru: 'Gieo Mầm Sức Khỏe là trang cá nhân của Nguyễn Đức Dũng, không phải trang của BS. Trần Văn Phúc và không do bác sĩ duyệt. Các đoạn dẫn lời bác sĩ chỉ là chỉ mục kèm liên kết tới video gốc. Nội dung để tham khảo, không thay thế khám, chẩn đoán và điều trị; không tự dùng thuốc hay vi chất theo trang – hãy hỏi bác sĩ, dược sĩ.',
+    mienTruBai: 'Bài viết mang tính giới thiệu, để tham khảo; không thay thế khám, chẩn đoán và điều trị. Gieo Mầm Sức Khỏe là trang cá nhân của Nguyễn Đức Dũng.',
+    analytics: '<!-- CLOUDFLARE WEB ANALYTICS: dán mã beacon của gieomamsuckhoe.com -->'
+  },
+  hlv: {
+    repo: 'nguyenducdungvn/hlvsuckhoe-web', branch: 'main', base: 'https://hlvsuckhoe.com/', kind: 'nha', dir: 'bai-viet',
+    name: 'HLV · Hiểu Luật, Vào Sân', short: 'HLV', color: '#1D4E9E', logo: 'img/logo-hlv.svg', og: 'img/og/home.jpg', site: 'home', home: '← Về tổ hợp HLV',
+    mienTru: 'HLV là trang cá nhân của Nguyễn Đức Dũng. Nội dung thể thao, tập luyện và chỉ số đồng hồ chỉ để tham khảo, không thay thế huấn luyện viên hay lời khuyên y tế; luật tóm tắt có thể thay đổi theo mùa giải – xem nguồn chính thức của liên đoàn. Trang không liên quan cá cược. Trò chơi chỉ để giải trí, giáo dục, không phải hướng dẫn thực hành.',
+    mienTruBai: 'Nội dung mang tính giáo dục, không thay thế huấn luyện viên hay lời khuyên y tế. HLV là trang cá nhân độc lập của Nguyễn Đức Dũng.',
+    analytics: '<!-- Cloudflare Web Analytics (thống kê lượt xem, không cookie, không lưu IP) --><script type=\'module\' src=\'https://static.cloudflareinsights.com/beacon.min.js\' data-cf-beacon=\'{"token": "1dd877b5432a4181b42a4b65990cb60c"}\'></script><!-- End Cloudflare Web Analytics -->'
+  },
+  bep: {
+    repo: 'bepcoky/bepcoky.github.io', branch: 'main', base: 'https://bepcoky.com/', kind: 'bep', dir: 'kien-thuc', name: 'Bếp Cô Kỹ',
+    // giữ khớp MUC trong _cong-cu/dung_kien_thuc.py của kho bepcoky
+    muc: [['dung-cu', 'Dụng cụ bếp', '🔪', 'Dao, chảo, nồi, tạp dề… dùng đúng thì bền, mua đúng thì đỡ tiền.'],
+      ['an-toan', 'An toàn thực phẩm', '🛡️', 'Những điều nhà mình nên biết để ăn ngon mà vẫn yên tâm.'],
+      ['nguyen-lieu', 'Nguyên liệu & món', '🥬', 'Vì sao các cụ nấu thế – nhìn bằng con mắt bếp nhà.'],
+      ['ruou-bia', 'Rượu – bia', '🍶', 'Em không thích rượu bia, nhưng tìm hiểu để biết mà giới thiệu cho các bác. Uống để thưởng thức chứ đừng để say, đã uống rượu bia thì không lái xe. Tìm hiểu sâu hơn ở ứng dụng Thưởng thức rượu bia (đang phát triển, sắp mở tại ruoubia.bepcoky.com).'],
+      ['nuoc-mam', 'Nước mắm', '🐟', 'Sắp có: độ đạm, mắm truyền thống – mắm công nghiệp, cách chọn.'],
+      ['gia-vi', 'Gia vị', '🌶️', 'Sắp có: tiêu, hồi, quế, thảo quả… mua ở đâu, cất thế nào.']]
+  }
+};
+const WEB_GOALS = ['bai-web', 'bai-dang', 'ghi-chu', 'khoa-hoc'];
+
+// ---------- cài đặt token ----------
+function ghTok_() { return P_().getProperty('GITHUB_TOKEN') || ''; }
+function webSiteInfo_() {
+  return Object.keys(WEB_SITES).map(k => { const s = WEB_SITES[k]; return { key: k, repo: s.repo, base: s.base, kind: s.kind, dir: s.dir, muc: s.muc ? s.muc.map(m => [m[0], m[1]]) : null }; });
+}
+function getWebSettings() {
+  const t = ghTok_(); let last = {}; try { last = JSON.parse(P_().getProperty('WEB_LAST_TEST') || '{}'); } catch (e) { }
+  return { hasToken: !!t, tokenTail: t ? '…' + t.slice(-4) : '', sites: webSiteInfo_(), lastTest: last };
+}
+function setWebSettings(o) {
+  o = o || {};
+  if (o.clear) { P_().deleteProperty('GITHUB_TOKEN'); P_().deleteProperty('WEB_LAST_TEST'); }
+  const t = String(o.token || '').trim();
+  if (t) {
+    if (!/^(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})$/.test(t)) throw new Error('Token GitHub phải bắt đầu bằng "ghp_" hoặc "github_pat_" (sao chép đủ cả chuỗi).');
+    P_().setProperty('GITHUB_TOKEN', t); P_().deleteProperty('WEB_LAST_TEST');
+  }
+  return getWebSettings();
+}
+// Thử token: đúng người dùng, quyền ghi từng kho
+function testWeb() {
+  const r = { at: new Date().toISOString(), repos: [] };
+  try {
+    const u = gh_('get', '/user'); r.login = u.login;
+    Object.keys(WEB_SITES).forEach(k => {
+      const s = WEB_SITES[k];
+      try { const j = gh_('get', '/repos/' + s.repo); r.repos.push({ key: k, repo: s.repo, push: !!(j.permissions && j.permissions.push) }); }
+      catch (e) { r.repos.push({ key: k, repo: s.repo, push: false, error: String(e.message).slice(0, 120) }); }
+    });
+    r.ok = r.repos.every(x => x.push);
+  } catch (e) { r.ok = false; r.error = e.message; }
+  P_().setProperty('WEB_LAST_TEST', JSON.stringify(r));
+  return r;
+}
+
+// ---------- GitHub ----------
+function gh_(method, path, body) {
+  const t = ghTok_(); if (!t) throw new Error('Chưa nhập GitHub token (Kết nối › Đăng bài web).');
+  const o = { method: method, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' } };
+  if (body) { o.contentType = 'application/json'; o.payload = JSON.stringify(body); }
+  const r = UrlFetchApp.fetch('https://api.github.com' + path, o), c = r.getResponseCode();
+  let j = {}; try { j = JSON.parse(r.getContentText() || '{}'); } catch (e) { }
+  if (c === 401) throw new Error('GitHub từ chối token (sai hoặc hết hạn) – tạo token mới và dán lại.');
+  if (c === 403 || (c === 404 && method !== 'get')) throw new Error('Token không có quyền ghi kho này (' + (j.message || c) + ').');
+  if (c >= 400) { const e = new Error('GitHub ' + c + ': ' + (j.message || '')); e.code = c; throw e; }
+  return j;
+}
+// Đọc tệp trong kho (có token: API; chưa có: raw công khai). Không có tệp → null.
+function ghRead_(repo, branch, path) {
+  if (ghTok_()) {
+    try { const j = gh_('get', '/repos/' + repo + '/contents/' + encodeURI(path) + '?ref=' + branch); return Utilities.newBlob(Utilities.base64Decode(String(j.content || '').replace(/\s/g, ''))).getDataAsString('UTF-8'); }
+    catch (e) { if (e.code === 404) return null; throw e; }
+  }
+  const r = UrlFetchApp.fetch('https://raw.githubusercontent.com/' + repo + '/' + branch + '/' + encodeURI(path), { muteHttpExceptions: true });
+  if (r.getResponseCode() === 404) return null;
+  if (r.getResponseCode() >= 400) throw new Error('Không đọc được ' + path + ' (' + r.getResponseCode() + ')');
+  return r.getContentText('UTF-8');
+}
+// Một commit nhiều tệp (Git Data API). files = {đường dẫn: nội dung chữ}
+function ghCommit_(repo, branch, files, msg) {
+  const ref = gh_('get', '/repos/' + repo + '/git/ref/heads/' + branch), head = ref.object.sha;
+  const base = gh_('get', '/repos/' + repo + '/git/commits/' + head).tree.sha;
+  const tree = gh_('post', '/repos/' + repo + '/git/trees', { base_tree: base, tree: Object.keys(files).map(p => ({ path: p, mode: '100644', type: 'blob', content: files[p] })) });
+  const c = gh_('post', '/repos/' + repo + '/git/commits', { message: msg, tree: tree.sha, parents: [head] });
+  gh_('patch', '/repos/' + repo + '/git/refs/heads/' + branch, { sha: c.sha });
+  return c.sha;
+}
+
+// ---------- sửa bài ----------
+function saveIdeaDraft(id, f) {
+  f = f || {};
+  return withLock_(() => {
+    const list = rows_('ideas'), r = list.find(x => x.id === id); if (!r) throw new Error('Không thấy ý tưởng ' + id);
+    if (f.draft !== undefined) r.draft = String(f.draft).slice(0, 45000);
+    if (f.title !== undefined && String(f.title).trim()) r.title = String(f.title).trim().slice(0, 200);
+    r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
+  });
+}
+// AI sửa bản đang soạn theo lời dặn. Trả về chữ (ứng dụng đặt vào ô sửa, anh xem rồi mới Lưu).
+function reviseDraft(id, draft, instr) {
+  if (!hasAi_()) throw new Error('Chưa nhập API key AI (Kết nối › Cài đặt AI).');
+  const r0 = rows_('ideas').find(x => x.id === id) || {};
+  const ch = rows_('channels').find(c => c.key === r0.key) || {};
+  const text = String(draft || r0.draft || ''); if (!text.trim()) throw new Error('Bản nháp đang trống.');
+  instr = String(instr || '').trim().slice(0, 1000); if (!instr) throw new Error('Hãy ghi lời dặn (vd. rút gọn, thêm ví dụ, đổi mở đầu…).');
+  const prompt = 'Bạn là biên tập viên của kênh "' + (ch.name || '') + '". Định hướng kênh: ' + (ch.note || '') + '\n' + voiceInstr_(ch, String(r0.voice || '')) +
+    '\n\nBẢN ĐANG SOẠN (markdown):\n"""' + text.slice(0, 30000) + '"""\n\nLỜI DẶN CỦA CHỦ KÊNH: ' + instr +
+    '\n\nHãy trả về TOÀN BỘ bản đã sửa theo lời dặn (giữ markdown: # tiêu đề, - gạch đầu dòng, **đậm**), giữ nguyên phần không được dặn sửa, không bịa số liệu/nghiên cứu (chỗ cần số liệu ghi [cần nguồn]). Chỉ trả bản sửa, không giải thích.';
+  let out = aiCall_(prompt, [], { max_tokens: 8000, cont: 2 });
+  if (AI_TRUNC_) out += '\n\n[… bản sửa dài quá giới hạn nên bị cắt ở đây]';
+  return out.replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/, '$1').slice(0, 45000);
+}
+
+// ---------- markdown → HTML (đủ cho bài viết) ----------
+function escH_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function mdInline_(s) {
+  const links = [];
+  s = String(s).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|[\w./#-]+)\)/g, (m, t, u) => { links.push([t, u]); return '\u0000' + (links.length - 1) + '\u0000'; });
+  s = escH_(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  return s.replace(/\u0000(\d+)\u0000/g, (m, k) => { const l = links[+k], ext = /^https?:/.test(l[1]); return '<a href="' + escH_(l[1]) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + escH_(l[0]).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</a>'; });
+}
+function md2html_(md) {
+  let h = '', list = '', para = [];
+  const flush = () => { if (para.length) { h += '<p>' + para.map(mdInline_).join('<br>') + '</p>\n'; para = []; } };
+  const close = () => { flush(); if (list) { h += '</' + list + '>\n'; list = ''; } };
+  String(md || '').replace(/\r/g, '').split('\n').forEach(l => {
+    let m;
+    if ((m = l.match(/^\s*(#{1,6})\s+(.*?)\s*#*\s*$/))) { close(); const n = Math.min(4, Math.max(2, m[1].length)); h += '<h' + n + '>' + mdInline_(m[2]) + '</h' + n + '>\n'; }
+    else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)) { close(); h += '<hr>\n'; }
+    else if ((m = l.match(/^\s*>\s?(.*)/))) { close(); h += '<blockquote><p>' + mdInline_(m[1]) + '</p></blockquote>\n'; }
+    else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { flush(); if (list !== 'ul') { close(); h += '<ul>\n'; list = 'ul'; } h += '<li>' + mdInline_(m[1]) + '</li>\n'; }
+    else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { flush(); if (list !== 'ol') { close(); h += '<ol>\n'; list = 'ol'; } h += '<li>' + mdInline_(m[1]) + '</li>\n'; }
+    else if (!l.trim()) close();
+    else { if (list) close(); para.push(l.trim()); }
+  });
+  close(); return h;
+}
+
+// Tách bản nháp AI: bỏ các dòng "Tiêu đề SEO:", "Mô tả:", "Từ khoá:", khối "Mục lục", H1 đầu bài → {title, desc, body}
+function splitDraft_(md) {
+  const out = { title: '', desc: '', body: '' }, keep = []; let skip = false;
+  String(md || '').replace(/\r/g, '').split('\n').forEach(l => {
+    const plain = l.replace(/[*_#>]/g, '').trim(); let m;
+    if (skip) { if (/^\s*#{1,6}\s/.test(l) || /^\s*(-{3,})\s*$/.test(l)) skip = false; else return; }
+    if ((m = plain.match(/^(?:tiêu đề(?: seo)?|title)\s*[:：]\s*(.+)$/i))) { if (!out.title) out.title = m[1].replace(/^["“]|["”]$/g, '').trim(); return; }
+    if ((m = plain.match(/^(?:mô tả(?: ngắn| seo| meta)?(?: \(\d+ ký tự\))?|meta description|sapo)\s*[:：]\s*(.+)$/i))) { if (!out.desc) out.desc = m[1].replace(/^["“]|["”]$/g, '').trim(); return; }
+    if (/^(?:từ khoá|từ khóa|keywords?|slug|đường dẫn)\s*[:：]/i.test(plain)) return;
+    if (/^mục lục\s*[:：]?$/i.test(plain)) { skip = true; return; }
+    if ((m = l.match(/^\s*#\s+(.+)/)) && !out.title && !keep.some(x => x.trim())) { out.title = m[1].replace(/[*_]/g, '').trim(); return; }
+    keep.push(l);
+  });
+  out.body = keep.join('\n').replace(/^\s+|\s+$/g, '');
+  if (!out.desc) { const p = out.body.split('\n').find(x => x.trim() && !/^\s*([#>\-*•]|\d+[.)])/.test(x)); out.desc = String(p || '').replace(/[*_`]/g, '').trim(); }
+  if (out.desc.length > 160) out.desc = out.desc.slice(0, 157).replace(/\s+\S*$/, '') + '…';
+  return out;
+}
+function webSlug_(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70).replace(/-+$/, '') || 'bai-moi'; }
+function ngayVN_(d) { const p = String(d).split('-'); return (+p[2]) + '/' + (+p[1]) + '/' + p[0]; }
+
+// ---------- chuẩn bị một bài ----------
+// o = {slug, title, desc, kicker, muc, date (yyyy-mm-dd), refs, overwrite}
+function webPrepare_(id, o) {
+  o = o || {};
+  const r = rows_('ideas').find(x => x.id === id); if (!r) throw new Error('Không thấy ý tưởng ' + id);
+  const S = WEB_SITES[r.key]; if (!S) throw new Error('Kênh "' + r.key + '" chưa có trang web để đăng.');
+  const sp = splitDraft_(r.draft || ''); if (!sp.body) throw new Error('Ý tưởng chưa có bản nháp – soạn hoặc sửa bài trước.');
+  const title = String(o.title || sp.title || r.title || '').trim().slice(0, 160); if (!title) throw new Error('Bài cần tiêu đề.');
+  const desc = String(o.desc || sp.desc || '').trim().slice(0, 300);
+  const oldSlug = r.web_url ? String(r.web_url).replace(/^.*\/([^/]+)\.html$/, '$1') : '', slug = webSlug_(o.slug || oldSlug || title), date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd');
+  const pil = rows_('pillars').find(p => p.key === r.key && p.pillar_id === r.pillar_id) || {};
+  const warn = [];
+  const need = (sp.body.match(/\[cần nguồn[^\]]*\]/gi) || []).length; if (need) warn.push('Còn ' + need + ' chỗ [cần nguồn] – sửa bài trước khi đăng.');
+  if (desc.length < 50) warn.push('Mô tả ngắn quá (nên 120–160 ký tự).');
+  if (/\[…|bị cắt ở đây/.test(sp.body)) warn.push('Bản nháp có đoạn bị cắt – sửa lại trước khi đăng.');
+  const words = sp.body.split(/\s+/).length, mins = Math.max(2, Math.round(words / 220));
+  const P = { r: r, S: S, slug: slug, title: title, desc: desc, date: date, body: sp.body, html: md2html_(sp.body), mins: mins, words: words, warn: warn,
+    kicker: String(o.kicker || pil.name || '').slice(0, 80), muc: o.muc || '', refs: String(o.refs || '').trim().slice(0, 3000), overwrite: !!o.overwrite };
+  P.path = S.dir + '/' + slug + '.html'; P.url = S.base + P.path;
+  return P;
+}
+
+function webFilesNha_(P) {
+  const S = P.S, man0 = ghRead_(S.repo, S.branch, S.dir + '/lbk-bai.json');
+  let man = []; try { man = man0 ? JSON.parse(man0) : []; } catch (e) { man = []; }
+  const mine = man.find(x => x.slug === P.slug), exists = mine ? true : ghRead_(S.repo, S.branch, P.path) !== null;
+  if (exists && !mine) throw new Error('Trang ' + P.path + ' đã có (bài làm tay) – đổi đường dẫn (slug) khác.');
+  if (mine && mine.idea !== P.r.id && !P.overwrite) throw new Error('Đường dẫn ' + P.slug + ' đang là bài của ý tưởng ' + mine.idea + ' – đổi slug khác.');
+  const page = webPageNha_(P);
+  man = man.filter(x => x.slug !== P.slug); man.unshift({ slug: P.slug, title: P.title, desc: P.desc, date: P.date, kicker: P.kicker, idea: P.r.id });
+  man.sort((a, b) => (b.date + b.slug) < (a.date + a.slug) ? -1 : 1);
+  const files = {}; files[P.path] = page; files[S.dir + '/lbk-bai.json'] = JSON.stringify(man, null, 1) + '\n'; files[S.dir + '/moi.html'] = webListNha_(S, man);
+  const sm = ghRead_(S.repo, S.branch, 'sitemap.xml'); if (sm) files['sitemap.xml'] = sitemapPut_(sitemapPut_(sm, S.base + P.path, P.date), S.base + S.dir + '/moi.html', P.date);
+  return { files: files, page: page, update: !!mine };
+}
+function nhaHead_(S, t, desc, url, pre) {
+  const og = S.og ? S.base + S.og : '';
+  return '<!DOCTYPE html>\n<html lang="vi">\n<head>\n' + (pre || '') + '<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n' +
+    '<title>' + escH_(t) + ' | ' + escH_(S.name) + '</title>\n<meta name="description" content="' + escH_(desc) + '">\n<meta name="theme-color" content="' + S.color + '">\n' +
+    '<meta property="og:type" content="article">\n<meta property="og:title" content="' + escH_(t) + '">\n<meta property="og:description" content="' + escH_(desc) + '">\n<meta property="og:url" content="' + url + '">\n' +
+    (og ? '<meta property="og:image" content="' + og + '">\n' : '') + '<meta property="og:site_name" content="' + escH_(S.name) + '">\n<meta property="og:locale" content="vi_VN">\n<meta name="twitter:card" content="' + (og ? 'summary_large_image' : 'summary') + '">\n' +
+    '<link rel="canonical" href="' + url + '">\n<link rel="icon" href="../' + S.logo + '" type="image/svg+xml">\n<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n' +
+    '<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,500;0,7..72,700;1,7..72,500&display=swap" rel="stylesheet">\n' +
+    '<link rel="stylesheet" href="../css/bai-viet.css">\n<link rel="stylesheet" href="../nha-chung/nha-chung.css">\n<style>:root{--nha-nhan:' + S.color + '}.chuoi-bai{padding:8px 0}article blockquote{border-left:3px solid var(--nha-nhan);margin:1.2em 0;padding:.2em 0 .2em 1em;color:var(--muted)}.ds-bai{list-style:none;padding:0;max-width:700px;margin:0 auto 40px}.ds-bai li{padding:14px 0;border-bottom:1px solid var(--line)}.ds-bai a{font-weight:700;font-size:1.1rem}.ds-bai p{margin:.3em 0 0;color:var(--muted);font-size:.93rem}</style>\n' +
+    '<script>window.NHA_CONFIG={site:"' + S.site + '",mienTru:' + JSON.stringify(S.mienTru) + ',counterUrl:"https://hlv-dem.nddzungx.workers.dev"};</script>\n<script src="../nha-chung/nha-chung.js" defer></script>\n</head>\n<body>\n' +
+    '<div class="progress" id="progress" aria-hidden="true"></div>\n<header class="top">\n  <div class="wrap nav">\n    <a class="brand" href="../"><img src="../' + S.logo + '" alt="">' + escH_(S.short || S.name) + '</a>\n    <a class="back" href="moi.html">← Bài mới</a>\n  </div>\n</header>\n' +
+    '<div class="wrap chuoi-bai"><nav data-nha="chuoi"></nav><p data-nha="mien-tru"></p></div>\n';
+}
+function nhaFoot_(S, post) {
+  return '<footer>\n  <div class="wrap"><a href="../">' + escH_(S.home) + '</a> · <a href="moi.html">Bài mới</a> · <a href="mailto:lienhe@hlvsuckhoe.com">lienhe@hlvsuckhoe.com</a></div>\n</footer>\n' +
+    '<script>\n(function(){var bar=document.getElementById(\'progress\');function upd(){var h=document.documentElement;var max=h.scrollHeight-h.clientHeight;bar.style.width=(max>0?(h.scrollTop/max*100):0)+\'%\';}window.addEventListener(\'scroll\',upd,{passive:true});upd();})();\n</script>\n' +
+    (post ? '<script src="../js/config.js"></script>\n<script src="../js/post-actions.js" defer></script>\n' : '') + S.analytics + '\n</body>\n</html>\n';
+}
+function webPageNha_(P) {
+  const S = P.S;
+  return nhaHead_(S, P.title, P.desc, P.url, '<!-- ' + S.name + ' – bài đăng từ La Bàn Kênh (' + P.date + ', ý tưởng ' + P.r.id + '). Sửa bài trong LBK rồi đăng lại, đừng sửa tay. -->\n') +
+    '\n<main class="wrap">\n  <div class="hero">\n' + (P.kicker ? '    <span class="kicker">' + escH_(P.kicker) + '</span>\n' : '') + '    <h1>' + escH_(P.title) + '</h1>\n' +
+    (P.desc ? '    <p class="dek">' + escH_(P.desc) + '</p>\n' : '') + '    <div class="meta"><span>Nguyễn Đức Dũng</span><span>' + ngayVN_(P.date) + '</span><span>Đọc khoảng ' + P.mins + ' phút</span></div>\n' +
+    '    <div class="post-actions" data-slug="' + P.slug + '"></div>\n  </div>\n\n  <article>\n' + P.html +
+    '    <p class="ask">Bài viết có ích? Bấm <b>Thích</b> và <b>Chia sẻ</b> cho người bạn cùng quan tâm.</p>\n    <div class="post-actions" data-slug="' + P.slug + '"></div>\n' +
+    '    <div class="src">\n' + (P.refs ? '      <p>Nguồn: ' + mdInline_(P.refs) + '</p>\n' : '') + '      <p>' + escH_(S.mienTruBai) + '</p>\n    </div>\n  </article>\n</main>\n\n' + nhaFoot_(S, true);
+}
+function webListNha_(S, man) {
+  return nhaHead_(S, 'Bài mới', 'Các bài mới của ' + S.name + '.', S.base + S.dir + '/moi.html', '<!-- Danh sách tự sinh bởi La Bàn Kênh từ lbk-bai.json – đừng sửa tay. -->\n') +
+    '\n<main class="wrap">\n  <div class="hero"><h1>Bài mới</h1><p class="dek">Bài viết mới nhất của ' + escH_(S.name) + ', mỗi bài đi kèm một video trên kênh YouTube.</p></div>\n  <ul class="ds-bai">\n' +
+    man.map(x => '    <li><a href="' + x.slug + '.html">' + escH_(x.title) + '</a><p>' + (x.kicker ? escH_(x.kicker) + ' · ' : '') + ngayVN_(x.date) + (x.desc ? ' – ' + escH_(x.desc) : '') + '</p></li>\n').join('') +
+    '  </ul>\n</main>\n\n' + nhaFoot_(S, false);
+}
+function sitemapPut_(sm, loc, date) {
+  const line = '  <url><loc>' + loc + '</loc><lastmod>' + date + '</lastmod></url>';
+  const re = new RegExp('[ \\t]*<url><loc>' + loc.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&') + '</loc>.*?</url>');
+  return re.test(sm) ? sm.replace(re, line) : sm.replace('</urlset>', line + '\n</urlset>');
+}
+
+// ---------- Bếp Cô Kỹ: theo khuôn _cong-cu/dung_kien_thuc.py ----------
+function bepData_(S) {
+  const js = ghRead_(S.repo, S.branch, 'kien-thuc.js') || '';
+  const m = js.match(/window\.KIEN_THUC\s*=\s*(\[[\s\S]*\]);/); let a = []; try { a = m ? JSON.parse(m[1]) : []; } catch (e) { throw new Error('Không đọc được kien-thuc.js của bepcoky – cần kiểm tra kho.'); }
+  return a;
+}
+function bepKhung_(S, css, t, desc, url, ogImg, than, ve) {
+  ve = ve || '../';
+  return '<!DOCTYPE html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + escH_(t) + ' – Bếp Cô Kỹ</title>\n<meta name="description" content="' + escH_(desc) + '">\n' +
+    '<link rel="canonical" href="https://bepcoky.com/' + url + '">\n<meta name="theme-color" content="#A8231A">\n<link rel="icon" href="' + ve + 'favicon.ico?v=3" sizes="48x48">\n<link rel="icon" href="' + ve + 'favicon.svg?v=3" type="image/svg+xml">\n<link rel="apple-touch-icon" href="' + ve + 'img/apple-touch-icon.png?v=3">\n' +
+    '<meta property="og:type" content="article">\n<meta property="og:site_name" content="Bếp Cô Kỹ">\n<meta property="og:locale" content="vi_VN">\n<meta property="og:url" content="https://bepcoky.com/' + url + '">\n<meta property="og:title" content="' + escH_(t) + '">\n<meta property="og:description" content="' + escH_(desc) + '">\n<meta property="og:image" content="https://bepcoky.com/' + ogImg + '">\n<meta name="twitter:card" content="summary_large_image">\n' +
+    '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700&family=Oswald:wght@500;700&display=swap" rel="stylesheet">\n<style>' + css + '</style>\n</head>\n<body>\n' +
+    '<header><div class="nav"><a class="logo" href="' + ve + '">Bếp Cô Kỹ<small>Ăn với cơm thôi cũng phải đẹp</small></a><a class="back" href="' + ve + 'kien-thuc/">Kiến thức bếp</a></div></header>\n<main class="wrap">\n' + than + '\n</main>\n' +
+    '<footer><div class="wrap"><small>© 2026 Trần Thị Kỹ · bepcoky.com · <a href="' + ve + '#mien-tru">Miễn trừ trách nhiệm</a> · Zalo <a href="https://zalo.me/0342668311" target="_blank" rel="noopener">0342.668.311</a> · <a href="https://www.facebook.com/tran.ky.794" target="_blank" rel="noopener">Facebook Trần Thị Kỹ</a></small></div></footer>\n<script src="' + ve + 'lien-ket.js"></script>\n<script src="' + ve + 'giao-dien.js"></script>\n</body>\n</html>\n';
+}
+function webFilesBep_(P) {
+  const S = P.S, MUC = S.muc, TEN = {}; MUC.forEach(m => TEN[m[0]] = m[1]);
+  if (!TEN[P.muc]) throw new Error('Chọn chuyên mục Kiến thức bếp cho bài.');
+  const src0 = ghRead_(S.repo, S.branch, S.dir + '/_nguon/' + P.slug + '.md');
+  const mine = src0 && new RegExp('^lbk:\\s*' + P.r.id + '\\s*$', 'm').test(src0);
+  if (src0 && !mine) {
+    if (/^lbk:/m.test(src0) && P.overwrite) { } else throw new Error('Bài ' + P.slug + ' đã có trong Kiến thức bếp' + (/^lbk:/m.test(src0) ? ' (của ý tưởng khác)' : ' (bài làm tay)') + ' – đổi đường dẫn (slug) khác.');
+  }
+  if (!src0 && ghRead_(S.repo, S.branch, P.path) !== null) throw new Error('Trang ' + P.path + ' đã có – đổi slug khác.');
+  const css = ghRead_(S.repo, S.branch, '_cong-cu/kien-thuc.css') || '';
+  let all = bepData_(S).filter(b => b.slug !== P.slug);
+  const me = { slug: P.slug, tieu_de: P.title, muc: P.muc, anh: '', tom_tat: P.desc, ngay: P.date };
+  all.push(me); all.sort((a, b) => (b.ngay + b.slug) < (a.ngay + a.slug) ? -1 : (b.ngay + b.slug) > (a.ngay + a.slug) ? 1 : 0);
+  const md = '---\nslug: ' + P.slug + '\ntieu_de: ' + P.title.replace(/\n/g, ' ') + '\nmuc: ' + P.muc + '\nanh: \nchu_thich_anh: \ntom_tat: ' + P.desc.replace(/\n/g, ' ') + '\nngay: ' + P.date + '\nlink: \ntham_khao: ' + P.refs.replace(/\n/g, ' ') + '\nlbk: ' + P.r.id + '\n---\n' + P.body + '\n';
+  const cung = all.filter(x => x.muc === P.muc && x.slug !== P.slug).slice(0, 4).map(x => '<li><a href="' + x.slug + '.html">' + escH_(x.tieu_de) + '</a></li>').join('');
+  const noi = '<p class="crumb"><a href="../">Trang chủ</a> › <a href="./">Kiến thức bếp</a> › <a href="./#' + P.muc + '">' + escH_(TEN[P.muc]) + '</a></p>\n<article>\n<p class="tag">' + escH_(TEN[P.muc]) + '</p>\n<h1>' + escH_(P.title) + '</h1>\n<p class="meta">Trần Thị Kỹ · ' + ngayVN_(P.date) + '</p>\n\n' + P.html + '\n' +
+    '<div class="note">' + (P.refs ? '<p><b>Mình tham khảo:</b> ' + escH_(P.refs) + '</p>' : '') + '<p>Kinh nghiệm và kiến thức bếp nhà, mình viết lại theo cách hiểu của mình – không thay lời khuyên của bác sĩ, chuyên gia dinh dưỡng. Thấy chỗ nào chưa đúng, các chị em nhắn mình sửa nhé.</p></div>\n' +
+    (cung ? '<div class="more"><h2>Cùng chuyên mục</h2><ul>' + cung + '</ul></div>\n' : '') + '<div class="cta"><a class="btn" href="./">Xem mọi bài kiến thức</a><a class="btn ghost" href="../#dat-hang">Đặt món Cô Kỹ làm</a></div>\n</article>';
+  const page = bepKhung_(S, css, P.title, P.desc, 'kien-thuc/' + P.slug + '.html', 'img/og/bepcoky.jpg', noi);
+  // trang danh sách + kien-thuc.js (giống dung_kien_thuc.py)
+  const the = MUC.map(m => { const ds = all.filter(x => x.muc === m[0]);
+    return '<section id="' + m[0] + '"><h2>' + m[2] + ' ' + escH_(m[1]) + '</h2><p class="lead2">' + escH_(m[3]) + '</p>' + (ds.length ? '<div class="cards">' + ds.map(x => '<a class="card" href="' + x.slug + '.html">' + (x.anh ? '<img src="../img/kien-thuc/' + escH_(x.anh) + '" alt="" loading="lazy">' : '') + '<b>' + escH_(x.tieu_de) + '</b><span>' + escH_(x.tom_tat) + '</span></a>').join('') + '</div>' : '<p class="soon">Em đang tìm hiểu, sắp có bài các bác nhé.</p>') + '</section>'; }).join('');
+  const chips = MUC.map(m => '<a href="#' + m[0] + '">' + m[2] + ' ' + escH_(m[1]) + '</a>').join('');
+  const idx = bepKhung_(S, css, 'Kiến thức bếp', 'Kiến thức bếp nhà kể theo giọng Cô Kỹ: dụng cụ, an toàn thực phẩm, nguyên liệu, rượu bia, nước mắm, gia vị.', 'kien-thuc/', 'img/og/bepcoky.jpg',
+    '<p class="crumb"><a href="../">Trang chủ</a> › Kiến thức bếp</p>\n<h1>Kiến thức bếp của Cô Kỹ</h1>\n<p class="lead2">Những điều em đọc, em hỏi, em thử rồi kể lại bằng giọng bếp nhà: dụng cụ, an toàn thực phẩm, nguyên liệu – và sắp tới là rượu, bia, nước mắm, gia vị.</p>\n<nav class="chips" aria-label="Chuyên mục">' + chips + '</nav>\n' + the);
+  const pj = o => '{\n' + ['slug', 'tieu_de', 'muc', 'anh', 'tom_tat', 'ngay'].map(k => JSON.stringify(k) + ': ' + JSON.stringify(o[k] || '')).join(',\n') + '\n}';
+  const kt = '/* Tự sinh bởi _cong-cu/dung_kien_thuc.py – đừng sửa tay, sửa bài trong kien-thuc/_nguon/ rồi chạy lại. */\nwindow.KIEN_THUC_MUC = ' +
+    JSON.stringify(MUC.map(m => ({ k: m[0], t: m[1], ic: m[2] }))).replace(/","/g, '", "').replace(/":"/g, '": "').replace(/},\{/g, '}, {') + ';\nwindow.KIEN_THUC = [\n' + all.map(pj).join(',\n') + '\n];\n';
+  const files = {}; files[S.dir + '/_nguon/' + P.slug + '.md'] = md; files[P.path] = page; files[S.dir + '/index.html'] = idx; files['kien-thuc.js'] = kt;
+  const sm = ghRead_(S.repo, S.branch, 'sitemap.xml'); if (sm) files['sitemap.xml'] = sitemapPut_(sitemapPut_(sm, S.base + P.path, P.date), S.base + S.dir + '/', all[0].ngay > P.date ? all[0].ngay : P.date);
+  return { files: files, page: page, update: !!mine };
+}
+
+// ---------- API cho ứng dụng ----------
+// Xem trước: trả trang HTML của bài + danh sách tệp sẽ ghi + cảnh báo (không ghi gì)
+function webPreview(id, o) {
+  const P = webPrepare_(id, o), F = P.S.kind === 'bep' ? webFilesBep_(P) : webFilesNha_(P);
+  return { html: F.page, url: P.url, path: P.path, slug: P.slug, title: P.title, desc: P.desc, files: Object.keys(F.files), warn: P.warn, update: F.update, words: P.words, repo: P.S.repo };
+}
+function webPublish(id, o) {
+  const P = webPrepare_(id, o);
+  if (P.warn.some(w => /cần nguồn|bị cắt/.test(w))) throw new Error(P.warn.filter(w => /cần nguồn|bị cắt/.test(w)).join(' '));
+  if (!ghTok_()) throw new Error('Chưa nhập GitHub token (Kết nối › Đăng bài web).');
+  const F = P.S.kind === 'bep' ? webFilesBep_(P) : webFilesNha_(P);
+  const sha = ghCommit_(P.S.repo, P.S.branch, F.files, (F.update ? 'Sửa bài' : 'Bài mới') + ': ' + P.title + ' (La Bàn Kênh, ' + P.r.id + ')');
+  const idea = withLock_(() => {
+    const list = rows_('ideas'), r = list.find(x => x.id === id);
+    r.web_url = P.url; r.web_at = new Date(); r.updated = new Date(); writeAll_('ideas', list);
+    if (r.topic_id) { const ts = rows_('topics'), t = ts.find(x => x.id === r.topic_id); if (t) { t.web_url = P.url; t.updated = new Date(); writeAll_('topics', ts); } }
+    return ideaOut_(r);
+  });
+  return { url: P.url, commit: sha, repo: P.S.repo, files: Object.keys(F.files), update: F.update, idea: idea };
 }
 
 

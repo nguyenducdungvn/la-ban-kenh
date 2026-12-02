@@ -84,6 +84,7 @@ dialog::backdrop{background:#0008}
 .goalsel{max-width:220px}.draft{white-space:pre-wrap;word-break:break-word;background:var(--bg);border-radius:8px;padding:10px;margin-top:6px}.draft.peek{max-height:9.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 60%,transparent)}
 dialog.reader{width:100%;max-width:860px;height:calc(100% - 16px);max-height:none}dialog.reader .frm{height:100%;box-sizing:border-box;grid-template-rows:auto minmax(0,1fr) auto;padding:12px 14px}
 .rd{overflow:auto;-webkit-overflow-scrolling:touch;font-size:16px;line-height:1.65;padding-right:4px}.rd h2{font-size:20px;margin:14px 0 6px}.rd h3{font-size:17px;margin:14px 0 4px}.rd h4{font-size:15px;margin:10px 0 2px}.rd ul,.rd ol{padding-left:22px;margin:4px 0}.rd p{margin:6px 0}.rd hr{border:0;border-top:1px solid var(--ln);margin:12px 0}
+.edm{display:flex;flex-direction:column;gap:8px;min-height:0}.edm #edTx{flex:1;min-height:200px;font:15px/1.6 inherit;font-family:inherit;resize:none}.edm .rd{flex:1}.edm input,.edf input{border:1px solid var(--ln);border-radius:9px;padding:8px;background:var(--bg);color:var(--tx)}.edm #edT{font-weight:700;font-size:16px}.edf{display:grid;gap:6px;border-top:1px solid var(--ln);padding-top:8px}dialog.reader .frm.wpin{height:auto;grid-template-rows:none}.wpf{width:100%;height:65vh;border:1px solid var(--ln);border-radius:10px;background:#fff;margin-top:6px}
 @media (max-width:640px){dialog.reader{height:100%;width:100%;max-width:100%;border-radius:0;margin:0}}
 .vopt{display:block;border:1px solid var(--ln);border-radius:10px;padding:8px 10px;margin:6px 0;cursor:pointer}#frm .vopt,#frm .vkeep{display:block!important}#frm .vopt input,#frm .vkeep input{width:auto!important;display:inline-block!important;margin:0 6px 0 0;vertical-align:-2px}#frm .vopt .gb{display:inline-block!important;width:auto!important;margin-left:4px}.vopt:has(input:checked){border-color:var(--ac);background:var(--bg)}
 .gb{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap;vertical-align:1px}
@@ -117,7 +118,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = n => (n == null || n === '' || isNaN(n)) ? '–' : Number(n).toLocaleString('vi-VN');
 const nk = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' tr' : n >= 1e4 ? Math.round(n / 1e3) + ' N' : nf(n); };
-const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-02 07:24';
+const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-02 07:57';
 let D = null, DEMO = false, CONN = null;
 const STATUS = [['y-tuong','Ý tưởng'],['nghien-cuu','Nghiên cứu'],['kich-ban','Kịch bản'],['giong','Giọng đọc'],['video','Dựng video'],['cho-dang','Chờ đăng'],['da-dang','Đã đăng'],['luu-tru','Lưu trữ']];
 const STN = Object.fromEntries(STATUS);
@@ -296,7 +297,7 @@ function vConnect() {
     '<li>Deploy › New deployment › Web app: Execute as <b>Me</b>, Who has access <b>Anyone</b> › Deploy. Mở Web app URL một lần.</li>' +
     '<li>Chọn hàm <code>layLienKetUngDung</code> › Run → mở liên kết trong Execution log trên máy tính và điện thoại. Không gửi liên kết cho ai.</li></ol>' +
     '<p class="s mu">Sửa mã sau này: Deploy › Manage deployments › ✏ › Version: New version. Lộ liên kết: chạy <code>doiMaTruyCap</code>.</p>' +
-    '<p class="s mu"><b>Sổ ý tưởng</b>: sau khi dán mã mới, chạy hàm <code>capQuyenSoYTuong</code> một lần › Cho phép (thêm quyền Drive để lưu ảnh). API key AI nhập ở mục <b>Cài đặt AI</b> bên dưới. <b>Phân tích</b>: Dịch vụ › + › YouTube Analytics API, rồi chạy <code>batPhanTich</code>.</p></div>' + aiCard();
+    '<p class="s mu"><b>Sổ ý tưởng</b>: sau khi dán mã mới, chạy hàm <code>capQuyenSoYTuong</code> một lần › Cho phép (thêm quyền Drive để lưu ảnh). API key AI nhập ở mục <b>Cài đặt AI</b> bên dưới. <b>Phân tích</b>: Dịch vụ › + › YouTube Analytics API, rồi chạy <code>batPhanTich</code>.</p></div>' + aiCard() + webCard();
 }
 
 // ---------- hộp thoại ----------
@@ -429,6 +430,11 @@ document.addEventListener('click', e => {
   else if (act === 'voice-edit') voiceForm(a.dataset.k);
   else if (act === 'idea-read') { const i = IDEAS.find(x => x.id === a.dataset.id); if (i) openReader(i); }
   else if (act === 'rd-share' || act === 'rd-txt' || act === 'rd-copy') readerAction(act);
+  else if (act === 'idea-edit') { const i = IDEAS.find(x => x.id === a.dataset.id); if (i) openEditor(i); }
+  else if (act === 'idea-web') { const i = IDEAS.find(x => x.id === a.dataset.id); if (i) openPublish(i); }
+  else if (act.startsWith('ed-')) edAction(act, a);
+  else if (act.startsWith('wp-')) wpAction(act, a);
+  else if (act.startsWith('gh-')) ghAction(act);
   else if (act === 'idea-copy') { const i = IDEAS.find(x => x.id === a.dataset.id); if (i) copyText(i.draft || ''); }
   else if (act === 'idea-done') setIdeaStatus(a.dataset.id, 'da-chuyen');
   else if (act === 'idea-tab') { const was = IDEA_TAB; IDEA_TAB = a.dataset.s; if (!DEMO && (IDEA_TAB === 'bo' || was === 'bo')) IDEAS = null; render(); }
@@ -571,7 +577,10 @@ function ideaCard(i) {
     (i.reason ? '<div class="s mu" style="margin-top:4px">' + esc(i.reason) + '</div>' : '') +
     ((i.outline || []).length ? '<ul class="s" style="margin:6px 0 0 18px;padding:0">' + i.outline.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
     (i.draft ? '<div class="s" style="margin-top:8px"><b>✍ Bản nháp – ' + esc(GOALN[i.goal] || '') + '</b> <span class="mu">(' + nf(i.draft.length) + ' ký tự)</span><div class="draft peek">' + esc(i.draft.slice(0, 420)) + (i.draft.length > 420 ? '…' : '') + '</div>' +
-      '<div class="row" style="margin-top:6px"><button type="button" class="btn sm pri" data-act="idea-read" data-id="' + esc(i.id) + '">📖 Đọc toàn bộ</button><button type="button" class="btn sm" data-act="idea-copy" data-id="' + esc(i.id) + '">📋 Sao chép</button></div></div>' : '') +
+      '<div class="row" style="margin-top:6px"><button type="button" class="btn sm pri" data-act="idea-read" data-id="' + esc(i.id) + '">📖 Đọc toàn bộ</button><button type="button" class="btn sm" data-act="idea-copy" data-id="' + esc(i.id) + '">📋 Sao chép</button>' +
+      '<button type="button" class="btn sm" data-act="idea-edit" data-id="' + esc(i.id) + '">✏ Sửa</button>' +
+      (webOk(i.key) && i.goal !== 'shorts' ? '<button type="button" class="btn sm" data-act="idea-web" data-id="' + esc(i.id) + '">🌐 ' + (i.web_url ? 'Cập nhật web' : 'Đăng lên web') + '</button>' : '') + '</div>' +
+      (i.web_url ? '<div class="s" style="margin-top:4px">🌐 Đã đăng: <a href="' + esc(i.web_url) + '" target="_blank" rel="noopener">' + esc(i.web_url.replace(/^https?:\/\//, '')) + '</a></div>' : '') + '</div>' : '') +
     (i.text ? '<details class="s" style="margin-top:6px"><summary class="mu">Nội dung gốc</summary><div class="pre">' + esc(i.text) + '</div></details>' : '') +
     ((i.images || []).length ? '<div class="thumbs">' + i.images.map(im => (im.url ? '<a href="' + esc(im.url) + '" target="_blank" rel="noopener">' : '<span>') + (im.thumb ? '<img src="' + esc(im.thumb) + '" alt="">' : '🖼') + (im.url ? '</a>' : '</span>')).join('') + '</div>' : '') +
     ((i.links || []).length ? '<ul class="list s" style="margin-top:6px">' + i.links.map(l => '<li><a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.title || l.url.replace(/^https?:\/\//, '').slice(0, 60)) + '</a>' + (l.desc ? '<div class="mu">' + esc(l.desc.slice(0, 140)) + '</div>' : '') + '</li>').join('') + '</ul>' : '') +
@@ -1043,6 +1052,162 @@ function readerAction(act) {
   if (act === 'rd-txt') { const u = URL.createObjectURL(new Blob([t], {type: 'text/plain;charset=utf-8'})), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
 }
 $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('reader'));
+
+// ---------- SỬA BÀI + ĐĂNG BÀI WEB (lần 24) ----------
+const WEB_NAME = {gm: 'gieomamsuckhoe.com', hlv: 'hlvsuckhoe.com', bep: 'bepcoky.com'};
+const BEP_MUC = [['dung-cu', 'Dụng cụ bếp'], ['an-toan', 'An toàn thực phẩm'], ['nguyen-lieu', 'Nguyên liệu & món'], ['ruou-bia', 'Rượu – bia'], ['nuoc-mam', 'Nước mắm'], ['gia-vi', 'Gia vị']]; // khớp MUC của kho bepcoky
+const webOk = k => !!WEB_NAME[k] && (!D.meta.web || (D.meta.web.sites || []).includes(k));
+function webSlug(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 70).replace(/-+$/, '') || 'bai-moi'; }
+// giống splitDraft_ ở máy chủ: bỏ dòng Tiêu đề SEO/Mô tả/Từ khoá, khối Mục lục, H1 đầu bài
+function splitDraft(md) {
+  const out = {title: '', desc: '', body: ''}, keep = []; let skip = false;
+  String(md || '').replace(/\r/g, '').split('\n').forEach(l => {
+    const plain = l.replace(/[*_#>]/g, '').trim(); let m;
+    if (skip) { if (/^\s*#{1,6}\s/.test(l) || /^\s*(-{3,})\s*$/.test(l)) skip = false; else return; }
+    if ((m = plain.match(/^(?:tiêu đề(?: seo)?|title)\s*[:：]\s*(.+)$/i))) { if (!out.title) out.title = m[1].replace(/^["“]|["”]$/g, '').trim(); return; }
+    if ((m = plain.match(/^(?:mô tả(?: ngắn| seo| meta)?(?: \(\d+ ký tự\))?|meta description|sapo)\s*[:：]\s*(.+)$/i))) { if (!out.desc) out.desc = m[1].replace(/^["“]|["”]$/g, '').trim(); return; }
+    if (/^(?:từ khoá|từ khóa|keywords?|slug|đường dẫn)\s*[:：]/i.test(plain)) return;
+    if (/^mục lục\s*[:：]?$/i.test(plain)) { skip = true; return; }
+    if ((m = l.match(/^\s*#\s+(.+)/)) && !out.title && !keep.some(x => x.trim())) { out.title = m[1].replace(/[*_]/g, '').trim(); return; }
+    keep.push(l);
+  });
+  out.body = keep.join('\n').trim();
+  if (!out.desc) { const p = out.body.split('\n').find(x => x.trim() && !/^\s*([#>\-*•]|\d+[.)])/.test(x)); out.desc = String(p || '').replace(/[*_`]/g, '').trim(); }
+  if (out.desc.length > 160) out.desc = out.desc.slice(0, 157).replace(/\s+\S*$/, '') + '…';
+  return out;
+}
+const needSrc = t => (String(t || '').match(/\[cần nguồn[^\]]*\]/gi) || []).length;
+
+// --- trình sửa bài ---
+let ED = null; // {id, t0, d0, undo}
+const edKey = id => 'lbk_ed_' + id;
+function openEditor(i) {
+  let t = i.title || '', d = i.draft || '';
+  try { const s = JSON.parse(localStorage.getItem(edKey(i.id)) || 'null');
+    if (s && (s.d !== d || s.t !== t) && confirm('Máy này còn bản sửa CHƯA LƯU của "' + (s.t || i.title) + '" (lúc ' + new Date(s.at).toLocaleString('vi-VN') + '). Mở bản đó?')) { t = s.t; d = s.d; }
+    else if (s) localStorage.removeItem(edKey(i.id)); } catch (e) { }
+  ED = {id: i.id, t0: i.title || '', d0: i.draft || '', undo: null};
+  const f = $('#frm'), dl = $('#dlg');
+  f.innerHTML = '<div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:16px">✏ Sửa bài</b><span class="s mu" id="edSt"></span><button type="button" class="btn sm" data-act="ed-close">✕ Đóng</button></div>' +
+    '<div class="edm"><input id="edT" maxlength="200" placeholder="Tiêu đề" value="' + esc(t) + '">' +
+    '<div class="row"><button type="button" class="btn sm pri" data-act="ed-tab" data-v="s">Sửa</button><button type="button" class="btn sm" data-act="ed-tab" data-v="x">Xem</button><span class="s mu" id="edN"></span></div>' +
+    '<textarea id="edTx" spellcheck="false">' + esc(d) + '</textarea><div class="rd" id="edPv" hidden></div></div>' +
+    '<div class="edf"><div class="row"><input id="edAi" placeholder="Dặn AI sửa: rút gọn còn 600 chữ, mở đầu hấp dẫn hơn, thêm ví dụ…" style="flex:1;min-width:160px">' +
+    (aiOn() || DEMO ? '<button type="button" class="btn sm" data-act="ed-ai">✨ AI sửa</button>' : '') + '<button type="button" class="btn sm" data-act="ed-undo" id="edU" hidden>↶ Hoàn tác</button></div>' +
+    '<div class="row" style="justify-content:flex-end"><span class="s mu" style="margin-right:auto">Dùng # tiêu đề, - gạch đầu dòng, **đậm**, [chữ](https://…)</span><button type="button" class="btn sm pri" data-act="ed-save">💾 Lưu</button></div></div>';
+  f.onsubmit = e => e.preventDefault(); dl.classList.add('reader'); dl.showModal(); edState();
+}
+function edDirty() { return ED && ($('#edT').value !== ED.t0 || $('#edTx').value !== ED.d0); }
+function edState() {
+  if (!ED || !$('#edTx')) return; const tx = $('#edTx').value, n = needSrc(tx);
+  $('#edN').innerHTML = nf(tx.split(/\s+/).filter(Boolean).length) + ' chữ' + (n ? ' · <span class="bad">' + n + ' chỗ [cần nguồn]</span>' : '');
+  $('#edSt').textContent = edDirty() ? '● chưa lưu' : '';
+}
+document.addEventListener('input', e => {
+  if (!ED || !(e.target.id === 'edTx' || e.target.id === 'edT')) return;
+  try { localStorage.setItem(edKey(ED.id), JSON.stringify({t: $('#edT').value, d: $('#edTx').value, at: Date.now()})); } catch (x) { }
+  edState();
+});
+async function edAction(act, a) {
+  if (!ED) return; const tx = $('#edTx');
+  if (act === 'ed-tab') { const x = a.dataset.v === 'x'; tx.hidden = x; $('#edPv').hidden = !x; if (x) $('#edPv').innerHTML = mdLite(tx.value); document.querySelectorAll('[data-act=ed-tab]').forEach(b => b.classList.toggle('pri', b === a)); }
+  if (act === 'ed-close') { if (edDirty() && !confirm('Bài sửa chưa lưu. Đóng vẫn giữ bản nháp trên máy này – mở lại sẽ hỏi. Đóng?')) return; ED = null; $('#dlg').close(); }
+  if (act === 'ed-undo' && ED.undo !== null) { tx.value = ED.undo; ED.undo = null; $('#edU').hidden = true; edState(); }
+  if (act === 'ed-ai') {
+    const ins = $('#edAi').value.trim(); if (!ins) return toast('Ghi lời dặn cho AI trước (vd. rút gọn, thêm ví dụ…).');
+    if (DEMO) return toast('Bản mẫu: cần kết nối Sheet và API key AI để AI sửa bài.', 5000);
+    toast('AI đang sửa theo lời dặn… (20–60 giây)', 90000); a.disabled = true;
+    try { const r = await api('reviseDraft', [ED.id, tx.value, ins]); ED.undo = tx.value; tx.value = r; $('#edU').hidden = false; $('#edAi').value = ''; edState();
+      tx.dispatchEvent(new Event('input', {bubbles: true})); toast('AI đã sửa xong – xem lại rồi bấm Lưu (↶ Hoàn tác nếu không ưng).', 6000); }
+    catch (e) { toast(e.message, 7000); } finally { a.disabled = false; }
+  }
+  if (act === 'ed-save') {
+    const t = $('#edT').value.trim(), d = tx.value; if (!d.trim()) return toast('Bài đang trống.');
+    try { const k = IDEAS.findIndex(x => x.id === ED.id);
+      if (DEMO) Object.assign(IDEAS[k], {title: t || IDEAS[k].title, draft: d}); else IDEAS[k] = await api('saveIdeaDraft', [ED.id, {title: t, draft: d}]);
+      ED.t0 = IDEAS[k].title; ED.d0 = IDEAS[k].draft; try { localStorage.removeItem(edKey(ED.id)); } catch (e) { }
+      edState(); toast(DEMO ? 'Đã lưu tạm (bản mẫu).' : 'Đã lưu bài.'); render(); } catch (e) { toast(e.message + ' – bản sửa vẫn giữ trên máy này.', 7000); }
+  }
+}
+
+// --- đăng bài web ---
+let WP = null; // ý tưởng đang đăng
+function openPublish(i) {
+  if (!webOk(i.key)) return toast('Kênh này chưa có trang web để đăng.');
+  if (!i.draft) return toast('Chưa có bản nháp – soạn hoặc sửa bài trước.');
+  WP = i; const sp = splitDraft(i.draft), p = PIL(i.key, i.pillar_id), old = i.web_url ? i.web_url.replace(/^.*\/([^/]+)\.html$/, '$1') : '';
+  const title = sp.title || i.title || '', n = needSrc(sp.body), f = $('#frm'), dl = $('#dlg');
+  f.innerHTML = '<div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:16px">🌐 Đăng lên ' + esc(WEB_NAME[i.key]) + '</b><button type="button" class="btn sm" data-act="wp-close">✕ Đóng</button></div>' +
+    '<div class="rd" style="font-size:14px"><div class="frm wpin" style="padding:0">' +
+    (n ? '<p class="note s bad">Còn <b>' + n + '</b> chỗ [cần nguồn] trong bài – bấm ✏ Sửa, thay bằng số liệu có nguồn hoặc bỏ câu đó, rồi mới đăng được.</p>' : '') +
+    (i.web_url ? '<p class="s">Đã đăng: <a href="' + esc(i.web_url) + '" target="_blank" rel="noopener">' + esc(i.web_url) + '</a> – đăng lại sẽ <b>cập nhật</b> bài đó (giữ nguyên đường dẫn).</p>' : '') +
+    '<label>Tiêu đề<input id="wpT" maxlength="160" value="' + esc(title) + '"></label>' +
+    '<label><span>Mô tả (hiện trên Google, Facebook) <span id="wpDn"></span></span><textarea id="wpD" rows="3" maxlength="300">' + esc(sp.desc) + '</textarea></label>' +
+    '<div class="two"><label>Đường dẫn (slug)<input id="wpS" maxlength="70" value="' + esc(old || webSlug(title)) + '"' + (old ? ' readonly' : '') + '></label>' +
+    (i.key === 'bep' ? '<label>Chuyên mục Kiến thức bếp<select id="wpM"><option value="">– chọn –</option>' + BEP_MUC.map(([k, t]) => '<option value="' + k + '">' + esc(t) + '</option>').join('') + '</select></label>'
+      : '<label>Dòng nhỏ trên tiêu đề<input id="wpK" maxlength="80" value="' + esc(p && p.name ? p.name : '') + '"></label>') + '</div>' +
+    '<div class="two"><label>Ngày đăng<input type="date" id="wpDt" value="' + new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10) + '"></label><span></span></div>' +
+    '<label>Nguồn tham khảo (hiện cuối bài)<textarea id="wpR" rows="2" placeholder="vd. WHO (2024) khuyến nghị vận động; Bộ Y tế – hướng dẫn sơ cứu…"></textarea></label>' +
+    '<div id="wpOut" class="s"></div></div></div>' +
+    '<div class="row" style="justify-content:flex-end;border-top:1px solid var(--ln);padding-top:8px"><span class="s mu" style="margin-right:auto">Một lần đăng = một commit vào kho trang web; GitHub Pages cập nhật sau ~1 phút.</span>' +
+    '<button type="button" class="btn sm" data-act="wp-prev">👁 Xem trước</button><button type="button" class="btn sm pri" data-act="wp-pub"' + (n ? ' disabled' : '') + '>🚀 Đăng</button></div>';
+  f.onsubmit = e => e.preventDefault(); dl.classList.add('reader'); dl.showModal(); wpCount();
+}
+function wpCount() { const d = $('#wpD'); if (d) $('#wpDn').innerHTML = '<span class="' + (d.value.length > 160 || d.value.length < 50 ? 'bad' : 'ok') + '">(' + d.value.length + '/160)</span>'; }
+document.addEventListener('input', e => { if (e.target.id === 'wpD') wpCount(); if (e.target.id === 'wpT' && WP && !WP.web_url && !$('#wpS').dataset.touched) $('#wpS').value = webSlug(e.target.value); if (e.target.id === 'wpS') e.target.dataset.touched = 1; });
+function wpArgs() { return {title: $('#wpT').value.trim(), desc: $('#wpD').value.trim(), slug: webSlug($('#wpS').value), kicker: $('#wpK') ? $('#wpK').value.trim() : '', muc: $('#wpM') ? $('#wpM').value : '', date: $('#wpDt').value, refs: $('#wpR').value.trim(), overwrite: !!WP.web_url}; }
+async function wpAction(act, a) {
+  if (!WP) return; const out = $('#wpOut');
+  if (act === 'wp-close') { WP = null; return $('#dlg').close(); }
+  const o = wpArgs(); if (WP.key === 'bep' && !o.muc) return toast('Chọn chuyên mục Kiến thức bếp.');
+  if (DEMO) return toast('Bản mẫu: cần kết nối Sheet (và GitHub token ở Kết nối › Đăng bài web) để xem trước và đăng.', 6000);
+  if (act === 'wp-prev') {
+    out.innerHTML = '<p class="mu">Đang dựng trang…</p>'; a.disabled = true;
+    try { const r = await api('webPreview', [WP.id, o]), base = r.url.replace(/[^/]*$/, '');
+      out.innerHTML = (r.warn.length ? '<p class="bad">⚠ ' + r.warn.map(esc).join('<br>⚠ ') + '</p>' : '') +
+        '<p>' + (r.update ? 'Cập nhật' : 'Bài mới') + ': <code>' + esc(r.url) + '</code> · ' + nf(r.words) + ' chữ · ghi ' + r.files.length + ' tệp vào <code>' + esc(r.repo) + '</code>: ' + r.files.map(x => '<code>' + esc(x) + '</code>').join(', ') + '</p>' +
+        '<iframe class="wpf" sandbox="allow-same-origin" title="Xem trước"></iframe>';
+      out.querySelector('iframe').srcdoc = r.html.replace('<head>', '<head><base href="' + base + '">').replace(/<script[\s\S]*?<\/script>/g, '');
+    } catch (e) { out.innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; } finally { a.disabled = false; }
+  }
+  if (act === 'wp-pub') {
+    if (!confirm((WP.web_url ? 'Cập nhật bài trên ' : 'Đăng bài lên ') + WEB_NAME[WP.key] + '?\n\n' + o.title + '\n' + (WEB_NAME[WP.key] + '/…/' + o.slug + '.html'))) return;
+    a.disabled = true; toast('Đang đăng…', 60000);
+    try { const r = await api('webPublish', [WP.id, o]), k = IDEAS.findIndex(x => x.id === WP.id); IDEAS[k] = r.idea;
+      if (r.idea.topic_id) { const t = D.topics.find(x => x.id === r.idea.topic_id); if (t) t.web_url = r.url; }
+      WP = IDEAS[k]; out.innerHTML = '<p class="ok">✅ ' + (r.update ? 'Đã cập nhật' : 'Đã đăng') + ' (commit ' + esc(String(r.commit).slice(0, 7)) + '). Trang lên mạng sau khoảng 1 phút: <a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.url) + '</a></p>';
+      toast('Đã đăng bài lên ' + WEB_NAME[WP.key] + '.', 6000); render();
+    } catch (e) { out.innerHTML = '<p class="bad">' + esc(e.message) + '</p>'; toast(e.message, 8000); } finally { a.disabled = false; }
+  }
+}
+
+$('#dlg').addEventListener('close', () => { ED = null; WP = null; });
+// --- cài đặt GitHub token ---
+let WEBS = null;
+function webCard() {
+  const head = '<div class="card" style="margin-top:14px" id="webCard"><h2>Đăng bài web (GitHub token)</h2>';
+  if (!DEMO && WEBS === null) { api('getWebSettings').then(r => { WEBS = r; if (location.hash.startsWith('#ket-noi')) render(); }).catch(e => { WEBS = {error: e.message}; render(); }); return head + '<p class="mu s">Đang đọc cài đặt…</p></div>'; }
+  if (WEBS && WEBS.error) return head + '<p class="bad s">' + esc(WEBS.error) + '</p><p class="s mu">Máy chủ đang chạy mã cũ – dán LBK-Code.txt mới và Deploy phiên bản mới.</p></div>';
+  const W = DEMO ? {hasToken: false, lastTest: {}} : WEBS, lt = W.lastTest || {}, dis = DEMO ? ' disabled' : '';
+  return head + '<p class="s">' + (W.hasToken ? '✅ Đã có token <code>' + esc(W.tokenTail) + '</code>' + (lt.at ? ' · thử lần cuối: ' + (lt.ok ? '<span class="ok">ghi được cả 3 trang' + (lt.login ? ' (' + esc(lt.login) + ')' : '') + '</span>' : '<span class="bad">' + esc(lt.error || (lt.repos || []).filter(x => !x.push).map(x => x.repo + ' chưa có quyền ghi').join('; ')) + '</span>') : '')
+      : '⚪ Chưa có token – vẫn sửa bài, xem trước được; muốn bấm <b>🚀 Đăng</b> thì dán token vào đây.') + '</p>' +
+    '<div class="frm" style="padding:0"><label>Token mới' + (W.hasToken ? ' (dán token khác để thay)' : '') + '<input id="ghTok" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…"' + dis + '></label>' +
+    '<div class="row"><button class="btn sm pri" data-act="gh-save"' + dis + '>Lưu</button><button class="btn sm" data-act="gh-test"' + (W.hasToken ? '' : ' disabled') + '>Thử quyền ghi</button>' + (W.hasToken ? '<button class="btn sm" data-act="gh-clear">Xoá token</button>' : '') + '</div></div>' +
+    '<details class="s"' + (W.hasToken ? '' : ' open') + '><summary class="b">Cách tạo token (một lần, ~3 phút, làm trên máy tính dễ hơn)</summary><ol>' +
+    '<li>Đăng nhập GitHub bằng tài khoản <b>nguyenducdungvn</b> › ảnh đại diện › <b>Settings › Developer settings › Personal access tokens › Tokens (classic)</b> › <b>Generate new token (classic)</b>.</li>' +
+    '<li>Note: <i>LBK đăng bài web</i> · Expiration: <b>90 days</b> · chỉ tích <b>public_repo</b> (ghi vào kho công khai – đủ cho 3 trang) › Generate token › <b>Copy</b> (bắt đầu bằng <code>ghp_</code>, chỉ hiện một lần).</li>' +
+    '<li>Dán vào ô trên › Lưu › <b>Thử quyền ghi</b>: phải thấy "ghi được cả 3 trang". Kho <code>bepcoky/bepcoky.github.io</code> thuộc tổ chức bepcoky: nếu báo chưa có quyền, vào tổ chức bepcoky › Settings › Personal access tokens › cho phép token classic.</li>' +
+    '<li>Hết hạn hoặc lộ token: GitHub › xoá token cũ, tạo token mới, dán lại ở đây.</li></ol>' +
+    '<p class="mu">Token chỉ lưu trong Apps Script của anh (Script Properties), không lưu trên máy này. Ứng dụng chỉ ghi vào 3 kho: gieomamsuckhoe-web, hlvsuckhoe-web, bepcoky.github.io; không bao giờ ghi đè bài làm tay.</p></details></div>';
+}
+async function ghAction(act) {
+  try {
+    if (act === 'gh-save') { const t = $('#ghTok').value.trim(); if (!t) return toast('Dán token trước.'); WEBS = await api('setWebSettings', [{token: t}]); D.meta.web = Object.assign(D.meta.web || {}, {hasToken: true}); toast('Đã lưu token ' + WEBS.tokenTail + '. Bấm "Thử quyền ghi".'); }
+    if (act === 'gh-test') { toast('Đang thử…', 30000); const r = await api('testWeb'); WEBS = await api('getWebSettings'); toast(r.ok ? 'Ghi được cả 3 trang.' : (r.error || 'Có kho chưa có quyền ghi – xem dòng đỏ.'), 8000); }
+    if (act === 'gh-clear') { if (!confirm('Xoá GitHub token khỏi máy chủ?')) return; WEBS = await api('setWebSettings', [{clear: true}]); toast('Đã xoá token.'); }
+    render();
+  } catch (e) { toast(e.message, 7000); }
+}
 
 // ---------- GIỌNG VĂN KÊNH ----------
 function VP(k) { const c = CH(k); try { const v = JSON.parse(c.voice || 'null'); if (v && v.aud && v.aud.length) return v; } catch (e) { } return {speaker: 'Chủ kênh', self: 'mình', aud: [{id: 'cac-ban', label: 'các bạn', when: 'mặc định', kw: []}], tone: '', avoid: ''}; }
