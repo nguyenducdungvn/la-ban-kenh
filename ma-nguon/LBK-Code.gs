@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  LA BÀN KÊNH (LBK) – MÃ NGUỒN MỘT FILE cho Google Apps Script · bản 2026-12-01-2048
+ *  LA BÀN KÊNH (LBK) – MÃ NGUỒN MỘT FILE cho Google Apps Script · bản 2026-12-02-0645
  *  Ứng dụng: https://lbk.gieomamsuckhoe.com · Dự án RIÊNG, không dùng chung với MYT/QSK.
  * ============================================================================
  *  1. Tài khoản Google sở hữu các kênh › Google Sheet mới "LBK · La Bàn Kênh – Dữ liệu"
@@ -21,14 +21,14 @@
  * Key: Script Properties › YT_API_KEY (YouTube Data API v3). Không ghi key vào mã.
  */
 const LBK_TABS = {
-  channels: ['key', 'handle', 'channel_id', 'name', 'role', 'website', 'goal_long', 'goal_shorts', 'color', 'mode', 'note', 'status'],
+  channels: ['key', 'handle', 'channel_id', 'name', 'role', 'website', 'goal_long', 'goal_shorts', 'color', 'mode', 'note', 'status', 'voice'],
   snapshots: ['timestamp', 'key', 'views', 'subs', 'videos'],
   videos: ['key', 'video_id', 'published', 'title', 'duration_s', 'views', 'likes', 'comments', 'pillar_id', 'topic_id', 'web_url', 'updated'],
   pillars: ['key', 'pillar_id', 'name', 'desc', 'target_pct', 'color'],
   topics: ['id', 'key', 'pillar_id', 'title', 'format', 'status', 'planned', 'web_url', 'video_id', 'notes', 'updated'],
   video_daily: ['timestamp', 'video_id', 'key', 'age_h', 'views', 'likes', 'comments'], // giai đoạn B: video < 7 ngày tuổi
   refs: ['key', 'handle', 'channel_id', 'name', 'note'], // giai đoạn B: kênh đối chiếu (tùy chọn)
-  ideas: ['id', 'created', 'text', 'links', 'images', 'key', 'pillar_id', 'format', 'kind', 'title', 'outline', 'reason', 'confidence', 'by', 'status', 'topic_id', 'updated', 'goal', 'draft'] // sổ ý tưởng (cột mới thêm ở cuối)
+  ideas: ['id', 'created', 'text', 'links', 'images', 'key', 'pillar_id', 'format', 'kind', 'title', 'outline', 'reason', 'confidence', 'by', 'status', 'topic_id', 'updated', 'goal', 'draft', 'voice'] // sổ ý tưởng (cột mới thêm ở cuối)
 };
 const LBK_SHORTS_MAX_S = 180;
 
@@ -61,6 +61,7 @@ function rows_(name) {
 // Ghi đè toàn bộ dữ liệu một tab (giữ dòng tiêu đề), xoá dòng thừa để không phình Sheet
 function writeAll_(name, objs) {
   const s = sh_(name), h = LBK_TABS[name];
+  if (s.getLastColumn() < h.length) s.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold'); // cột mới (luôn thêm ở CUỐI)
   const data = objs.map(o => h.map(k => o[k] === undefined || o[k] === null ? '' : o[k]));
   if (s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, h.length).clearContent();
   if (data.length) s.getRange(2, 1, data.length, h.length).setValues(data);
@@ -273,7 +274,7 @@ function getAll() {
   const dsince = Date.now() - 14 * 864e5;
   const daily = rows_('video_daily').filter(s => new Date(s.timestamp).getTime() >= dsince).map(s => [d_(s.timestamp), s.video_id, s.age_h, s.views]);
   return {
-    channels: rows_('channels').map(clean_), pillars: rows_('pillars').map(clean_), topics: rows_('topics').map(clean_),
+    channels: rows_('channels').map(c => { const o = clean_(c); if (!o.voice) o.voice = JSON.stringify(voiceOf_(c)); return o; }), pillars: rows_('pillars').map(clean_), topics: rows_('topics').map(clean_),
     snapshots: snaps, videos: vids, video_daily: daily,
     meta: { last_collect: +P_().getProperty('LAST_COLLECT') || 0, sheet_url: ss_().getUrl(), shorts_max_s: LBK_SHORTS_MAX_S, ai: { provider: aiProvider_(), hasKey: hasAi_() }, ya_last: +P_().getProperty('YA_LAST') || 0 }
   };
@@ -304,7 +305,7 @@ function saveChannel(key, f) {
       if (list.some(x => String(x.handle).toLowerCase() === h.toLowerCase())) throw new Error('Kênh ' + h + ' đã có trong La Bàn Kênh.');
       f.handle = h; c = { key: key, channel_id: '', name: String(f.name || h).slice(0, 80), status: '' }; list.push(c); isNew = true;
     }
-    ['handle', 'role', 'website', 'goal_long', 'goal_shorts', 'color', 'mode', 'note'].forEach(k => { if (f && f[k] !== undefined) c[k] = typeof f[k] === 'string' ? f[k].slice(0, 1000) : f[k]; });
+    ['handle', 'role', 'website', 'goal_long', 'goal_shorts', 'color', 'mode', 'note', 'voice'].forEach(k => { if (f && f[k] !== undefined) c[k] = typeof f[k] === 'string' ? f[k].slice(0, 1000) : f[k]; });
     if (f && f.handle && f.reset_id) c.channel_id = '';
     if (isNew || !c.channel_id) { // tìm ID kênh ngay để biết handle đúng chưa (lỗi API không chặn việc lưu)
       try {
@@ -453,7 +454,7 @@ function aiClassify_(text, meta, imagesB64, goal, fb) {
 }
 
 // Soạn bản nháp theo loại việc (kịch bản, bài đăng, đặc tả ứng dụng…) bằng AI, lưu vào cột draft.
-function draftIdea(id) {
+function draftIdea(id, voiceId) {
   const r0 = rows_('ideas').find(x => x.id === id); if (!r0) throw new Error('Không thấy ý tưởng ' + id);
   const ch = rows_('channels').find(c => c.key === r0.key) || {}, pil = rows_('pillars').find(p => p.key === r0.key && p.pillar_id === r0.pillar_id) || {};
   let outline = [], meta = []; try { outline = JSON.parse(r0.outline || '[]'); meta = JSON.parse(r0.links || '[]'); } catch (e) { }
@@ -468,7 +469,8 @@ function draftIdea(id) {
     'khoa-hoc': 'BÀI GIẢNG: mục tiêu học, 5–8 phần nội dung, ví dụ thực tế, 5 câu hỏi kiểm tra có đáp án, gợi ý slide.',
     'ghi-chu': 'GHI CHÚ TƯ LIỆU: tóm tắt 5 ý, điều cần kiểm chứng, có thể dùng cho kênh/chủ đề nào.'
   }[g];
-  const prompt = 'Bạn viết cho chủ kênh "' + (ch.name || '') + '". Định hướng/giọng kênh: ' + (ch.note || '') + (pil.name ? '\nTrụ cột: ' + pil.name + ' – ' + pil.desc : '') +
+  const vid = voiceId !== undefined && voiceId !== null ? String(voiceId) : String(r0.voice || '');
+  const prompt = 'Bạn viết cho kênh "' + (ch.name || '') + '". Định hướng kênh: ' + (ch.note || '') + '\n' + voiceInstr_(ch, vid) + (pil.name ? '\nTrụ cột: ' + pil.name + ' – ' + pil.desc : '') +
     '\nÝ tưởng: ' + r0.title + '\nNội dung gốc: """' + String(r0.text || '').slice(0, 3000) + '"""' + (outline.length ? '\nDàn ý: ' + outline.join(' / ') : '') +
     (meta.length ? '\nNguồn kèm: ' + meta.map(m => m.title + ' ' + m.url).join(' ; ') : '') +
     '\n\nHãy soạn ' + how + '\nViết tiếng Việt tự nhiên, đúng giọng kênh, không bịa số liệu/nghiên cứu; chỗ cần số liệu thì ghi [cần nguồn]. Trình bày bằng tiêu đề và gạch đầu dòng, không dùng bảng.';
@@ -477,7 +479,7 @@ function draftIdea(id) {
   draft = draft.slice(0, 45000);
   return withLock_(() => {
     const list = rows_('ideas'), r = list.find(x => x.id === id);
-    r.draft = draft; r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
+    r.draft = draft; r.voice = vid; r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
   });
 }
 
@@ -519,7 +521,7 @@ function addIdea(o) {
 function updateIdea(id, f) {
   return withLock_(() => {
     const list = rows_('ideas'), r = list.find(x => x.id === id); if (!r) throw new Error('Không thấy ý tưởng ' + id);
-    ['key', 'pillar_id', 'format', 'kind', 'title', 'status', 'topic_id', 'text', 'goal'].forEach(k => { if (f && f[k] !== undefined) r[k] = String(f[k]).slice(0, 8000); });
+    ['key', 'pillar_id', 'format', 'kind', 'title', 'status', 'topic_id', 'text', 'goal', 'voice'].forEach(k => { if (f && f[k] !== undefined) r[k] = String(f[k]).slice(0, 8000); });
     if (IDEA_STATUS.indexOf(r.status) < 0) r.status = 'moi';
     r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
   });
@@ -761,6 +763,40 @@ function getAnalytics() {
 function collectAnalyticsNow() { const msg = withLock_(() => collectAnalytics()); return { msg: msg, data: getAnalytics() }; }
 
 
+/**
+ * LA BÀN KÊNH (LBK) – phần 6: ĐỊNH HƯỚNG & GIỌNG VĂN từng kênh.
+ * Cột channels.voice (JSON): {speaker, self, aud:[{id,label,when,kw}], tone, avoid} – phần tử aud đầu tiên là mặc định.
+ * Trống → dùng mặc định trong LBK_SEED (nguồn: tools/lbk_src/make_seed.py). AI dùng khi soạn nháp / soạn lại.
+ */
+function voiceOf_(ch) {
+  let v = null; try { v = ch && ch.voice ? JSON.parse(ch.voice) : null; } catch (e) { }
+  if (!v && typeof LBK_SEED !== 'undefined') { const s = LBK_SEED.channels.find(c => c.key === (ch || {}).key); try { v = s && s.voice ? JSON.parse(s.voice) : null; } catch (e) { } }
+  return v || { speaker: 'Chủ kênh', self: 'mình', aud: [{ id: 'cac-ban', label: 'các bạn', when: 'mặc định', kw: [] }], tone: 'Tự nhiên, gần gũi.', avoid: 'Không bịa trải nghiệm, số liệu.' };
+}
+// Lời dặn giọng văn cho AI. audId: id cách gọi đã chọn ('' = để AI tự chọn trong danh sách)
+function voiceInstr_(ch, audId) {
+  const v = voiceOf_(ch), a = (v.aud || []).find(x => x.id === audId);
+  return 'GIỌNG VĂN KÊNH (bắt buộc):\n- Người nói: ' + v.speaker + '\n- Xưng "' + v.self + '".' +
+    (a ? ' Gọi người xem là "' + a.label + '" xuyên suốt bài (vì: ' + a.when + ').'
+       : ' Gọi người xem theo chủ đề, chọn MỘT trong: ' + (v.aud || []).map(x => '"' + x.label + '" (' + x.when + ')').join('; ') + '. Không rõ thì dùng "' + ((v.aud || [])[0] || {}).label + '".') +
+    '\n- Giọng: ' + v.tone + '\n- Tránh: ' + v.avoid;
+}
+// Chạy tay 1 lần (tuỳ chọn): ghi giọng văn mặc định vào cột voice của các kênh còn trống + cập nhật ghi chú/trụ cột Bếp Cô Kỹ theo định hướng mới.
+function apDungGiongMoi() {
+  const list = rows_('channels'); let n = 0;
+  list.forEach(c => {
+    const s = (typeof LBK_SEED !== 'undefined' ? LBK_SEED.channels : []).find(x => x.key === c.key);
+    if (!s) return;
+    if (!c.voice && s.voice) { c.voice = s.voice; n++; }
+    if (c.key === 'bep' && /Hải Phòng|giọng Cô Kỹ/.test(String(c.note))) c.note = s.note;
+  });
+  writeAll_('channels', list);
+  const pl = rows_('pillars'); pl.forEach(p => { if (p.key === 'bep' && p.pillar_id === 'nau-lanh' && /Hải Phòng/.test(String(p.desc))) { const s = LBK_SEED.pillars.find(x => x.key === 'bep' && x.pillar_id === 'nau-lanh'); if (s) p.desc = s.desc; } });
+  writeAll_('pillars', pl);
+  Logger.log('Đã ghi giọng văn cho ' + n + ' kênh.'); return n;
+}
+
+
 // Dữ liệu khởi đầu (chỉ nạp khi tab channels còn trống)
 const LBK_SEED = {
 "channels": [
@@ -774,7 +810,8 @@ const LBK_SEED = {
 "goal_shorts": 2,
 "color": "#0F8A5F",
 "mode": "dinh-huong",
-"note": "Thân khoẻ – Tâm an – Trí sáng. Giọng Dũng. Ghi nguồn + mức bằng chứng; không ghi liều vi chất."
+"note": "Thân khoẻ – Tâm an – Trí sáng. Giọng Dũng. Ghi nguồn + mức bằng chứng; không ghi liều vi chất.",
+"voice": "{\"speaker\": \"Dũng – \\\"người gieo hạt\\\": chia sẻ điều đã tìm hiểu, kiểm chứng; không phải nhân viên y tế, không nhận là chuyên gia.\", \"tone\": \"Khoa học dễ hiểu, bình tĩnh, có mức bằng chứng và nguồn; nói chung dùng \\\"ta\\\"; kết bằng một việc nhỏ làm được ngay.\", \"avoid\": \"Không cho liều thuốc/vi chất, không chẩn đoán, không hứa chữa khỏi, không giật tít sợ hãi.\", \"self\": \"mình\", \"aud\": [{\"id\": \"ban\", \"label\": \"bạn\", \"when\": \"mặc định – nói với một người xem\", \"kw\": []}, {\"id\": \"cac-ban\", \"label\": \"các bạn\", \"when\": \"mở đầu/kết, nói với nhiều người, người trẻ\", \"kw\": [\"cac ban\", \"nguoi tre\", \"sinh vien\"]}, {\"id\": \"ca-nha\", \"label\": \"cả nhà mình\", \"when\": \"chủ đề gia đình nhiều thế hệ, chăm sóc nhau trong nhà\", \"kw\": [\"ca nha\", \"gia dinh\", \"bo me\", \"vo chong\", \"nguoi nha\"]}, {\"id\": \"cac-bac\", \"label\": \"các bác, ông bà mình\", \"when\": \"chủ đề người cao tuổi\", \"kw\": [\"nguoi cao tuoi\", \"nguoi gia\", \"ong ba\", \"cac bac\", \"tuoi gia\", \"huu tri\"]}, {\"id\": \"cac-em\", \"label\": \"các em\", \"when\": \"chủ đề học sinh, thanh thiếu niên\", \"kw\": [\"hoc sinh\", \"tuoi teen\", \"thanh thieu nien\", \"cac em\", \"thi cu\", \"tuoi day thi\"]}]}"
 },
 {
 "key": "bep",
@@ -786,7 +823,8 @@ const LBK_SEED = {
 "goal_shorts": 1,
 "color": "#B5462E",
 "mode": "dinh-huong",
-"note": "Căn bếp nhỏ ở Hải Phòng, giọng Cô Kỹ. Món nhà + hiểu bếp."
+"note": "Bếp của một người phụ nữ lo nội trợ và sức khỏe cả nhà. Cô Kỹ xưng \"mình\", trò chuyện – tâm sự với chị em nội trợ (gọi anh em / các cháu / các bạn tùy chủ đề). Món nhà + hiểu bếp, thử thật – nấu thật – chia sẻ thật.",
+"voice": "{\"speaker\": \"Cô Kỹ – người phụ nữ của gia đình, lo nội trợ và chăm sức khỏe cho cả nhà; trò chuyện, tâm sự với những người nội trợ khác như người hàng xóm thân tình. \\\"Bếp Cô Kỹ\\\" là cách gọi căn bếp của chị, không phải quan hệ cô – cháu.\", \"self\": \"mình\", \"aud\": [{\"id\": \"chi-em\", \"label\": \"các chị em\", \"when\": \"mặc định – bếp núc, nội trợ, chăm nhà, sức khỏe gia đình\", \"kw\": []}, {\"id\": \"anh-em\", \"label\": \"các anh em\", \"when\": \"chủ đề cho đàn ông: rượu, bia, đồ nhắm, đồ nghề, phụ vợ vào bếp\", \"kw\": [\"anh em\", \"dan ong\", \"whisky\", \"ruou\", \"bia\", \"do nhau\", \"ruou bia\", \"do nham\", \"phu vo\", \"ong chong\", \"cac ong\", \"nuong than\"]}, {\"id\": \"cac-chau\", \"label\": \"các cháu\", \"when\": \"món cho trẻ, dạy trẻ vào bếp, ăn vặt tuổi học trò\", \"kw\": [\"cac chau\", \"tre em\", \"tre con\", \"cho be\", \"be an\", \"an dam\", \"hoc sinh\", \"tuoi hoc tro\", \"an vat\", \"day con\", \"cho con\"]}, {\"id\": \"cac-ban\", \"label\": \"các bạn\", \"when\": \"chung chung, người trẻ, người mới vào bếp, ở trọ, mới lập gia đình\", \"kw\": [\"cac ban\", \"nguoi moi\", \"moi vao bep\", \"sinh vien\", \"o tro\", \"moi cuoi\", \"nguoi tre\"]}], \"tone\": \"Ấm áp, thật, câu ngắn, như đang đứng bếp nói chuyện; chia sẻ điều mình đã làm, đã thử; nhận cái sai thẳng thắn; hỏi lại người xem (\\\"nhà các chị em làm thế nào?\\\"). Gọi đúng \\\"Cô Kỹ\\\" (dấu ngã) khi nhắc tên bếp.\", \"avoid\": \"Không xưng \\\"em\\\", không gọi \\\"các bác\\\", \\\"các mom\\\"; không dùng \\\"ông chủ\\\", \\\"con sen\\\", \\\"thợ làm\\\"; không kể chi tiết đời tư (quê quán, tuổi, chồng con cụ thể); không giọng dạy dỗ, không \\\"cô – cháu\\\" khi không phải chủ đề cho trẻ; không bịa trải nghiệm, số liệu.\"}"
 },
 {
 "key": "hlv",
@@ -798,7 +836,8 @@ const LBK_SEED = {
 "goal_shorts": 1,
 "color": "#1D4E9E",
 "mode": "dinh-huong",
-"note": "Hiểu Luật · Vào Sân · Tập an toàn. Đổi từ \"Pretty Tiny Melodies and Stories\" ngày 01/12/2026 (ID UCpIpKVMnunYRsrBDY4lpZhg); 27 bài hát cũ chờ chuyển về kênh cá nhân. Không cá cược, luật có ngày + nguồn liên đoàn, hình tự vẽ."
+"note": "Hiểu Luật · Vào Sân · Tập an toàn. Đổi từ \"Pretty Tiny Melodies and Stories\" ngày 01/12/2026 (ID UCpIpKVMnunYRsrBDY4lpZhg); 27 bài hát cũ chờ chuyển về kênh cá nhân. Không cá cược, luật có ngày + nguồn liên đoàn, hình tự vẽ.",
+"voice": "{\"speaker\": \"Dũng – người cùng tập, mê thể thao; không phải huấn luyện viên chuyên nghiệp.\", \"tone\": \"Rõ ràng, khích lệ, an toàn trước; luật ghi bản luật + ngày + nguồn liên đoàn; hình tự vẽ.\", \"avoid\": \"Không cá cược, không bài tập rủi ro cao không cảnh báo, không nhận là HLV/bác sĩ.\", \"self\": \"mình\", \"aud\": [{\"id\": \"ban\", \"label\": \"bạn\", \"when\": \"mặc định – nói với một người xem\", \"kw\": []}, {\"id\": \"cac-ban\", \"label\": \"các bạn\", \"when\": \"mở đầu/kết, nói với nhiều người, người trẻ\", \"kw\": [\"cac ban\", \"nguoi tre\", \"sinh vien\"]}, {\"id\": \"ca-nha\", \"label\": \"cả nhà mình\", \"when\": \"chủ đề gia đình nhiều thế hệ, chăm sóc nhau trong nhà\", \"kw\": [\"ca nha\", \"gia dinh\", \"bo me\", \"vo chong\", \"nguoi nha\"]}, {\"id\": \"cac-bac\", \"label\": \"các bác, ông bà mình\", \"when\": \"chủ đề người cao tuổi\", \"kw\": [\"nguoi cao tuoi\", \"nguoi gia\", \"ong ba\", \"cac bac\", \"tuoi gia\", \"huu tri\"]}, {\"id\": \"cac-em\", \"label\": \"các em\", \"when\": \"chủ đề học sinh, thanh thiếu niên\", \"kw\": [\"hoc sinh\", \"tuoi teen\", \"thanh thieu nien\", \"cac em\", \"thi cu\", \"tuoi day thi\"]}]}"
 },
 {
 "key": "cn",
@@ -810,7 +849,8 @@ const LBK_SEED = {
 "goal_shorts": 0,
 "color": "#6B4FA0",
 "mode": "tu-do",
-"note": "Sở thích, không định hướng chung: bài hát tự sáng tác (nghe khi lái xe), hướng dẫn sửa chữa. Không cảnh báo lệch hướng."
+"note": "Sở thích, không định hướng chung: bài hát tự sáng tác (nghe khi lái xe), hướng dẫn sửa chữa. Không cảnh báo lệch hướng.",
+"voice": "{\"speaker\": \"Dũng – kênh cá nhân, sở thích (bài hát tự sáng tác, sửa chữa, chuyến đi).\", \"self\": \"mình\", \"aud\": [{\"id\": \"cac-ban\", \"label\": \"các bạn\", \"when\": \"mặc định\", \"kw\": []}, {\"id\": \"ca-nha\", \"label\": \"cả nhà\", \"when\": \"bài hát/chuyện gia đình\", \"kw\": [\"gia dinh\", \"vo chong\", \"ca nha\"]}], \"tone\": \"Tự nhiên, vui, gần gũi.\", \"avoid\": \"Không bịa trải nghiệm.\"}"
 }
 ],
 "pillars": [
@@ -842,7 +882,7 @@ const LBK_SEED = {
 "key": "bep",
 "pillar_id": "nau-lanh",
 "name": "Nấu lành",
-"desc": "Món nhà Cô Kỹ nấu đúng cách: hành phi, pate, món ruột Hải Phòng",
+"desc": "Món nhà nấu đúng cách, giữ chất: hành phi, pate, món quen mâm cơm miền Bắc",
 "target_pct": 30,
 "color": "#C8352A"
 },

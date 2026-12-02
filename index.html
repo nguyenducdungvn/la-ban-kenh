@@ -85,6 +85,7 @@ dialog::backdrop{background:#0008}
 dialog.reader{width:100%;max-width:860px;height:calc(100% - 16px);max-height:none}dialog.reader .frm{height:100%;box-sizing:border-box;grid-template-rows:auto minmax(0,1fr) auto;padding:12px 14px}
 .rd{overflow:auto;-webkit-overflow-scrolling:touch;font-size:16px;line-height:1.65;padding-right:4px}.rd h2{font-size:20px;margin:14px 0 6px}.rd h3{font-size:17px;margin:14px 0 4px}.rd h4{font-size:15px;margin:10px 0 2px}.rd ul,.rd ol{padding-left:22px;margin:4px 0}.rd p{margin:6px 0}.rd hr{border:0;border-top:1px solid var(--ln);margin:12px 0}
 @media (max-width:640px){dialog.reader{height:100%;width:100%;max-width:100%;border-radius:0;margin:0}}
+.vopt{display:block;border:1px solid var(--ln);border-radius:10px;padding:8px 10px;margin:6px 0;cursor:pointer}#frm .vopt,#frm .vkeep{display:block!important}#frm .vopt input,#frm .vkeep input{width:auto!important;display:inline-block!important;margin:0 6px 0 0;vertical-align:-2px}#frm .vopt .gb{display:inline-block!important;width:auto!important;margin-left:4px}.vopt:has(input:checked){border-color:var(--ac);background:var(--bg)}
 .gb{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap;vertical-align:1px}
 .tier h3{font-size:15px;margin:0 0 8px}.tier{background:var(--bg);border-radius:12px;padding:12px}.yrow{margin:8px 0}.yrow .meter{margin:3px 0}
 .guide h2{margin-top:6px}.guide h3{margin:16px 0 6px}.guide li{margin:4px 0}.guide table td,.guide table th{font-size:13px}
@@ -116,7 +117,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = n => (n == null || n === '' || isNaN(n)) ? '–' : Number(n).toLocaleString('vi-VN');
 const nk = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' tr' : n >= 1e4 ? Math.round(n / 1e3) + ' N' : nf(n); };
-const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-01 20:48';
+const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-02 06:45';
 let D = null, DEMO = false, CONN = null;
 const STATUS = [['y-tuong','Ý tưởng'],['nghien-cuu','Nghiên cứu'],['kich-ban','Kịch bản'],['giong','Giọng đọc'],['video','Dựng video'],['cho-dang','Chờ đăng'],['da-dang','Đã đăng'],['luu-tru','Lưu trữ']];
 const STN = Object.fromEntries(STATUS);
@@ -244,7 +245,7 @@ function vChannel(k) {
   const short = vs.filter(v => v.isShort), long = vs.filter(v => !v.isShort);
   const medv = a => nf(Math.round(med(a.map(v => v.views).sort((x, y) => x - y))));
   return '<div class="ch-head"><div class="av" style="background:' + esc(c.color) + '">' + esc(c.name[0]) + '</div><div><h1>' + esc(c.name) + '</h1><div class="s mu">' + esc(c.handle) + (c.role ? ' · ' + esc(c.role) : '') + (c.website ? ' · <a href="' + esc(c.website) + '" target="_blank" rel="noopener">' + esc(c.website) + '</a>' : '') + ' · <a href="https://www.youtube.com/' + esc(c.handle) + '" target="_blank" rel="noopener">YouTube</a></div></div></div>' +
-    (c.note ? '<div class="note s">' + esc(c.note) + '</div>' : '') +
+    (c.note ? '<div class="note s">' + esc(c.note) + '</div>' : '') + voiceCard(k) +
     (w.length ? '<div class="card" style="margin-bottom:14px"><h2>Cảnh báo giữ hướng</h2><ul class="list s">' + w.map(x => '<li class="' + x[0] + '">⚠ ' + esc(x[1]) + '</li>').join('') + '</ul></div>' : '') +
     '<div class="grid2"><div class="card"><h2>Bản đồ trụ cột</h2>' + pillarBar(c) + '<table style="margin-top:8px"><tr><th>Trụ cột</th><th class="n">Chủ đề + video</th><th class="n">Hiện tại</th><th class="n">Mục tiêu</th></tr>' +
     ps.map(x => '<tr><td><span class="dot" style="background:' + esc(x.p.color) + '"></span> <b>' + esc(x.p.name) + '</b><div class="s mu">' + esc(x.p.desc) + '</div></td><td class="n">' + x.n + '</td><td class="n">' + x.pct + '%</td><td class="n">' + (x.target ? x.target + '%' : '–') + '</td></tr>').join('') + '</table>' +
@@ -423,6 +424,9 @@ document.addEventListener('click', e => {
   else if (act.startsWith('ai-')) aiAction(act);
   else if (act.startsWith('ya-')) yaAction(act, a);
   else if (act === 'idea-draft') draftIdeaUI(a.dataset.id);
+  else if (act === 'vc-ok') { const v = ($('#frm input[name=vc]:checked') || {}).value; const keep = $('#frm input[name=vkeep]').checked; $('#dlg').close();
+    const i = IDEAS.find(x => x.id === a.dataset.id); if (keep && i) setIdeaVoice(i.id, v, true); draftIdeaUI(a.dataset.id, v); }
+  else if (act === 'voice-edit') voiceForm(a.dataset.k);
   else if (act === 'idea-read') { const i = IDEAS.find(x => x.id === a.dataset.id); if (i) openReader(i); }
   else if (act === 'rd-share' || act === 'rd-txt' || act === 'rd-copy') readerAction(act);
   else if (act === 'idea-copy') { const i = IDEAS.find(x => x.id === a.dataset.id); if (i) copyText(i.draft || ''); }
@@ -440,6 +444,7 @@ document.addEventListener('change', async e => {
   if (e.target.id === 'yaSort') { YAS = e.target.value; return render(); }
   if (e.target.id === 'inRpm' || e.target.id === 'inFx') { lsSet(e.target.id === 'inRpm' ? 'lbk_rpm' : 'lbk_fx', e.target.value); return render(); }
   if (e.target.dataset.goalId) return setIdeaGoal(e.target.dataset.goalId, e.target.value);
+  if (e.target.dataset.voiceId) return setIdeaVoice(e.target.dataset.voiceId, e.target.value);
   if (e.target.id === 'sugFb') { SUG.fb = e.target.value; return render(); }
   const tr = e.target.closest('tr[data-vid]'), f = e.target.dataset.f; if (!tr || !f) return;
   if (SUG && f === 'pillar_id') delete SUG.map[tr.dataset.vid];
@@ -560,7 +565,8 @@ function ideaCard(i) {
   return '<div class="card idea" style="border-left:4px solid ' + esc(c ? c.color : '#999') + '">' +
     '<div class="row" style="justify-content:space-between"><span class="s mu">' + esc(i.id) + ' · ' + dt + '</span><span class="pill">' + (i.by === 'ai' ? 'AI' : 'Luật') + (i.confidence ? ' · ' + Math.round(i.confidence * 100) + '%' : '') + '</span></div>' +
     '<div class="b" style="margin:4px 0">' + esc(i.title || '(chưa có tiêu đề)') + '</div>' +
-    '<div class="s" style="margin-bottom:4px">' + (i.status === 'moi' ? '<select class="goalsel" data-goal-id="' + esc(i.id) + '">' + GOALS.slice(1).map(([g, n]) => '<option value="' + g + '"' + (g === (i.goal || 'video-dai') ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' : '<span class="pill">' + esc(GOALN[i.goal] || 'Kịch bản YouTube') + '</span>') + '</div>' +
+    '<div class="s" style="margin-bottom:4px">' + (i.status === 'moi' ? '<select class="goalsel" data-goal-id="' + esc(i.id) + '">' + GOALS.slice(1).map(([g, n]) => '<option value="' + g + '"' + (g === (i.goal || 'video-dai') ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' : '<span class="pill">' + esc(GOALN[i.goal] || 'Kịch bản YouTube') + '</span>') +
+      (i.key ? ' ' + voiceSelect(i) : '') + '</div>' +
     '<div class="s">' + (c ? '<span class="pill" style="border-color:' + esc(c.color) + '">' + esc(c.name) + '</span> ' + (p && p.name ? esc(p.name) + ' · ' : '') : '<span class="pill">Chưa rõ kênh</span> ') + FMT[i.format] + ' · ' + (KIND[i.kind] || '') + '</div>' +
     (i.reason ? '<div class="s mu" style="margin-top:4px">' + esc(i.reason) + '</div>' : '') +
     ((i.outline || []).length ? '<ul class="s" style="margin:6px 0 0 18px;padding:0">' + i.outline.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
@@ -655,10 +661,13 @@ function copyText(t) {
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => fallbackCopy(t)); else fallbackCopy(t);
   function fallbackCopy(x) { const a = document.createElement('textarea'); a.value = x; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); done(); } catch (e) { toast('Không sao chép được – hãy bôi đen để chép.'); } a.remove(); }
 }
-async function draftIdeaUI(id) {
-  if (DEMO) return toast('Bản mẫu: cần kết nối Sheet và nhập API key AI để soạn nháp.', 5000);
-  toast('AI đang soạn nháp… (có thể mất 20–40 giây)', 60000);
-  try { const r = await api('draftIdea', [id]); const k = IDEAS.findIndex(x => x.id === id); IDEAS[k] = r; toast('Đã có bản nháp.'); render(); } catch (e) { toast(e.message, 7000); }
+async function draftIdeaUI(id, forceVoice) {
+  const i0 = IDEAS.find(x => x.id === id); if (!i0) return;
+  let vid = forceVoice !== undefined ? forceVoice : i0.voice;
+  if (!vid && i0.key) { const pv = pickVoice(i0); if (!pv.sure) return voiceDialog(i0, pv); vid = pv.id; }
+  if (DEMO) return toast('Bản mẫu: cần kết nối Sheet và nhập API key AI để soạn nháp (giọng: mình – ' + audLabel(i0.key, vid) + ').', 6000);
+  toast('AI đang soạn nháp – giọng ' + voiceName(i0.key, vid) + '… (20–60 giây)', 90000);
+  try { const r = await api('draftIdea', [id, vid || '']); const k = IDEAS.findIndex(x => x.id === id); IDEAS[k] = r; toast('Đã có bản nháp.'); render(); } catch (e) { toast(e.message, 7000); }
 }
 async function setIdeaGoal(id, g) {
   const i = IDEAS.find(x => x.id === id); if (!i) return; i.goal = g;
@@ -977,7 +986,7 @@ function vGuide(sub) {
       '<h3>Thành phần</h3><ul><li>Trang ứng dụng: lbk.gieomamsuckhoe.com (cài được như ứng dụng trên điện thoại).</li><li>Máy chủ: Google Apps Script gắn với Sheet – lấy số YouTube 4 giờ/lần, Analytics mỗi sáng.</li><li>AI (tuỳ chọn): Claude hoặc Gemini bằng key của anh.</li></ul>' +
       '<p class="s mu">Khác với MYT (theo dõi, so sánh nhiều kênh) và Quan Sát Kênh (bản cộng đồng). Mã nguồn: GitHub nguyenducdungvn/my-youtube-tracker (owner-app). Phiên bản ' + esc(LBK_VER) + '.</p>',
     'su-dung': '<h2>Cách dùng hằng ngày</h2><ol><li><b>Có ý tưởng</b> → mở ứng dụng (vào thẳng Sổ ý tưởng) → dán chữ / đường dẫn / ảnh (hoặc bấm Chia sẻ từ Facebook, YouTube trên điện thoại) → chọn loại việc hoặc để <i>Tự xác định</i> → <b>Lưu & phân loại</b>.</li>' +
-      '<li>Xem đề xuất kênh · trụ cột · dạng. Đúng → <b>✓ Tạo chủ đề</b> (ngày đăng tự gợi ý ngày trống) hoặc <b>✍ Soạn nháp</b> để AI viết kịch bản/bài đăng. Không hợp → <b>Bỏ</b> (không mất, khôi phục được).</li>' +
+      '<li>Xem đề xuất kênh · trụ cột · dạng. Đúng → <b>✓ Tạo chủ đề</b> (ngày đăng tự gợi ý ngày trống) hoặc <b>✍ Soạn nháp</b> để AI viết kịch bản/bài đăng. Không hợp → <b>Bỏ</b> (không mất, khôi phục được).</li><li><b>Giọng văn</b>: mỗi kênh có định hướng & giọng riêng (trang kênh › 🗣 Định hướng & giọng văn). Trên thẻ ý tưởng, ô 🗣 chọn cách gọi người xem (vd. Bếp Cô Kỹ: mình – các chị em / các anh em / các cháu / các bạn); để <i>Tự chọn</i> thì ứng dụng chọn theo chủ đề, lẫn lộn thì hỏi trước khi viết. Bấm <b>✍ Soạn lại</b> để viết lại theo giọng mới.</li>' +
       '<li><b>Kho chủ đề</b>: kéo chủ đề qua các bước ý tưởng → nghiên cứu → kịch bản → giọng → dựng → chờ đăng → đã đăng (bấm thẻ để sửa).</li>' +
       '<li><b>Lịch đăng</b>: xem tuần này đăng gì, chủ đề nào quá hạn.</li><li>Đăng video xong: trên trang kênh gắn video vào trụ cột/chủ đề (hoặc ✨ Gợi ý trụ cột hàng loạt).</li></ol>' +
       '<h2>Mỗi tuần (thứ Hai, 15 phút)</h2><ol><li><b>Tổng quan</b>: tiến độ mục tiêu tuần, cảnh báo lệch trụ cột.</li><li><b>Phân tích</b>: đọc 5 số 28 ngày, mục Nhận xét & gợi ý, xem video nào "Ngôi sao" để làm tiếp.</li><li>Chuyển 2–3 ý tưởng tốt nhất thành chủ đề, xếp ngày.</li></ol>' +
@@ -1034,6 +1043,62 @@ function readerAction(act) {
   if (act === 'rd-txt') { const u = URL.createObjectURL(new Blob([t], {type: 'text/plain;charset=utf-8'})), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
 }
 $('#dlg').addEventListener('close', () => $('#dlg').classList.remove('reader'));
+
+// ---------- GIỌNG VĂN KÊNH ----------
+function VP(k) { const c = CH(k); try { const v = JSON.parse(c.voice || 'null'); if (v && v.aud && v.aud.length) return v; } catch (e) { } return {speaker: 'Chủ kênh', self: 'mình', aud: [{id: 'cac-ban', label: 'các bạn', when: 'mặc định', kw: []}], tone: '', avoid: ''}; }
+const audLabel = (k, id) => ((VP(k).aud.find(a => a.id === id) || VP(k).aud[0]) || {}).label || 'các bạn';
+const voiceName = (k, id) => VP(k).self + ' – ' + audLabel(k, id);
+// Tự chọn cách gọi theo chủ đề: khớp từ khoá của từng cách gọi; không khớp → mặc định (chắc); khớp >1 → không chắc (hỏi)
+function pickVoice(i) {
+  const v = VP(i.key), T = norm((i.title || '') + ' ' + (i.text || '') + ' ' + (i.outline || []).join(' '));
+  const hit = v.aud.slice(1).filter(a => (a.kw || []).some(w => T.includes(' ' + w + ' ')));
+  if (!hit.length) return {id: v.aud[0].id, sure: true, hits: []};
+  if (hit.length === 1) return {id: hit[0].id, sure: true, hits: hit};
+  return {id: hit[0].id, sure: false, hits: hit};
+}
+function voiceSelect(i) {
+  const v = VP(i.key), pv = pickVoice(i);
+  return '<select class="goalsel" data-voice-id="' + esc(i.id) + '" title="Giọng văn khi soạn nháp">' +
+    '<option value="">🗣 Tự chọn (' + esc(v.self + ' – ' + (pv.sure ? audLabel(i.key, pv.id) : 'sẽ hỏi')) + ')</option>' +
+    v.aud.map(a => '<option value="' + esc(a.id) + '"' + (a.id === i.voice ? ' selected' : '') + '>' + esc(v.self + ' – ' + a.label) + '</option>').join('') + '</select>';
+}
+async function setIdeaVoice(id, v, quiet) {
+  const i = IDEAS.find(x => x.id === id); if (!i) return; i.voice = v;
+  try { if (!DEMO) await api('updateIdea', [id, {voice: v}]); if (!quiet) toast(v ? 'Giọng văn: ' + voiceName(i.key, v) : 'Giọng văn: tự chọn theo chủ đề'); if (!quiet) render(); } catch (e) { toast(e.message, 5000); }
+}
+function voiceDialog(i, pv) {
+  const v = VP(i.key), f = $('#frm'), cand = new Set(pv.hits.map(a => a.id));
+  f.innerHTML = '<h2>Chọn giọng văn</h2><p class="s mu">Ý tưởng "' + esc(i.title || '') + '" hợp với nhiều cách gọi người xem. Anh chọn một để AI viết' + (i.draft ? ' lại' : '') + ':</p>' +
+    v.aud.map((a, n) => '<label class="vopt"><input type="radio" name="vc" value="' + esc(a.id) + '"' + (a.id === pv.id ? ' checked' : '') + '> <b>' + esc(v.self + ' – ' + a.label) + '</b>' + (cand.has(a.id) ? ' <span class="gb ok">hợp chủ đề</span>' : '') + (n === 0 ? ' <span class="gb">mặc định</span>' : '') + '<div class="s mu">' + esc(a.when) + '</div></label>').join('') +
+    '<label class="s vkeep"><input type="checkbox" name="vkeep" checked> Ghi nhớ giọng này cho ý tưởng</label>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Huỷ</button><button type="button" class="btn pri" data-act="vc-ok" data-id="' + esc(i.id) + '">✍ Soạn với giọng này</button></div>';
+  f.onsubmit = null; $('#dlg').showModal();
+}
+function voiceCard(k) {
+  const v = VP(k);
+  return '<details class="card s" style="margin:0 0 14px"><summary class="b">🗣 Định hướng & giọng văn kênh – xưng "' + esc(v.self) + '", gọi: ' + esc(v.aud.map(a => a.label).join(' / ')) + '</summary>' +
+    '<p><b>Người nói:</b> ' + esc(v.speaker) + '</p><ul>' + v.aud.map((a, n) => '<li><b>' + esc(v.self + ' – ' + a.label) + '</b>' + (n === 0 ? ' (mặc định)' : '') + ': ' + esc(a.when) + '</li>').join('') + '</ul>' +
+    (v.tone ? '<p><b>Giọng:</b> ' + esc(v.tone) + '</p>' : '') + (v.avoid ? '<p><b>Tránh:</b> ' + esc(v.avoid) + '</p>' : '') +
+    '<p class="mu">AI dùng phần này mỗi khi soạn nháp / soạn lại cho kênh. Ô "Giọng văn" trên từng ý tưởng chọn cách gọi; để "Tự chọn" thì ứng dụng chọn theo chủ đề, chủ đề lẫn lộn thì hỏi anh.</p>' +
+    '<button class="btn sm" data-act="voice-edit" data-k="' + esc(k) + '">Sửa giọng văn</button></details>';
+}
+function voiceForm(k) {
+  const v = VP(k), c = CH(k), f = $('#frm');
+  f.innerHTML = '<h2>Giọng văn – ' + esc(c.name) + '</h2><label>Người nói (là ai, nói với ai)<textarea name="speaker" rows="3">' + esc(v.speaker) + '</textarea></label>' +
+    '<label>Xưng<input name="self" value="' + esc(v.self) + '"></label>' +
+    '<label>Cách gọi người xem – mỗi dòng: <i>cách gọi | khi nào dùng | từ khoá (không dấu, cách nhau dấu phẩy)</i>. Dòng đầu là mặc định.<textarea name="aud" rows="6">' + esc(v.aud.map(a => a.label + ' | ' + a.when + ' | ' + (a.kw || []).join(', ')).join('\n')) + '</textarea></label>' +
+    '<label>Giọng (nên)<textarea name="tone" rows="3">' + esc(v.tone || '') + '</textarea></label><label>Tránh (không nên)<textarea name="avoid" rows="3">' + esc(v.avoid || '') + '</textarea></label>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Huỷ</button><button class="btn pri" value="ok">Lưu</button></div>';
+  f.onsubmit = async ev => {
+    if (ev.submitter && ev.submitter.value !== 'ok') return;
+    const o = Object.fromEntries(new FormData(f));
+    const aud = o.aud.split('\n').map(l => l.split('|').map(x => x.trim())).filter(x => x[0]).map(x => ({id: (v.aud.find(a0 => a0.label === x[0]) || {}).id || slug(x[0]), label: x[0], when: x[1] || '', kw: (x[2] || '').split(',').map(w => norm(w).trim()).filter(Boolean)}));
+    if (!aud.length) { ev.preventDefault(); return toast('Cần ít nhất một cách gọi.'); }
+    const voice = JSON.stringify({speaker: o.speaker.trim(), self: o.self.trim() || 'mình', aud, tone: o.tone.trim(), avoid: o.avoid.trim()});
+    try { if (!DEMO) await api('saveChannel', [k, {voice}]); c.voice = voice; toast(DEMO ? 'Đã lưu tạm.' : 'Đã lưu giọng văn.'); render(); } catch (e) { toast(e.message, 5000); }
+  };
+  $('#dlg').showModal();
+}
 $('#btnAdd').onclick = () => topicForm();
 $('#btnRefresh').onclick = async () => {
   if (DEMO) return toast('Kết nối Google Sheet để lấy số liệu thật.');
