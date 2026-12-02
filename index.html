@@ -102,7 +102,7 @@ dialog.reader{width:100%;max-width:860px;height:calc(100% - 16px);max-height:non
 <header>
  <div class="top">
   <a class="brand" href="#tong-quan" aria-label="La Bàn Kênh – tổng quan"><img src="icons/logo.svg" width="38" height="38" alt=""><span><b>La Bàn Kênh</b><small>Giữ hướng cho kênh YouTube</small></span></a>
-  <a class="btn sm" href="#y-tuong" title="Sổ ý tưởng – ghi nhanh ý tưởng" style="text-decoration:none">💡</a>
+  <button class="btn sm" id="btnIdea" type="button" title="Sổ ý tưởng – ghi nhanh ý tưởng">💡</button>
   <button class="btn sm" id="btnRefresh" title="Lấy số liệu mới từ YouTube">↻ Cập nhật</button>
   <button class="btn sm pri" id="btnAdd">+ Chủ đề</button>
  </div>
@@ -117,7 +117,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = n => (n == null || n === '' || isNaN(n)) ? '–' : Number(n).toLocaleString('vi-VN');
 const nk = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' tr' : n >= 1e4 ? Math.round(n / 1e3) + ' N' : nf(n); };
-const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-02 06:45';
+const CONN_KEY = 'lbk_conn', LBK_VER = '2026-12-02 07:24';
 let D = null, DEMO = false, CONN = null;
 const STATUS = [['y-tuong','Ý tưởng'],['nghien-cuu','Nghiên cứu'],['kich-ban','Kịch bản'],['giong','Giọng đọc'],['video','Dựng video'],['cho-dang','Chờ đăng'],['da-dang','Đã đăng'],['luu-tru','Lưu trữ']];
 const STN = Object.fromEntries(STATUS);
@@ -1099,6 +1099,17 @@ function voiceForm(k) {
   };
   $('#dlg').showModal();
 }
+
+// 💡: luôn đưa lên ô ghi ý tưởng trên cùng (kể cả khi đang ở Sổ ý tưởng và đã cuộn xuống)
+function goIdea() {
+  const on = (location.hash || '#y-tuong').startsWith('#y-tuong');
+  if (!on) { location.hash = '#y-tuong'; } else if (!$('#ideaText')) render();
+  const focus = (n) => { const t = $('#ideaText'); window.scrollTo({top: 0, behavior: 'smooth'}); if (t) { t.focus({preventScroll: true}); try { t.setSelectionRange(t.value.length, t.value.length); } catch (e) { } } else if (n < 20) setTimeout(() => focus(n + 1), 100); };
+  setTimeout(() => focus(0), on ? 0 : 60);
+}
+$('#btnIdea').onclick = goIdea;
+// Bấm lại tab đang mở trên thanh tab → cuộn lên đầu
+document.addEventListener('click', e => { const a = e.target.closest('#nav a'); if (a && a.getAttribute('href') === (location.hash || '#y-tuong')) window.scrollTo({top: 0, behavior: 'smooth'}); });
 $('#btnAdd').onclick = () => topicForm();
 $('#btnRefresh').onclick = async () => {
   if (DEMO) return toast('Kết nối Google Sheet để lấy số liệu thật.');
