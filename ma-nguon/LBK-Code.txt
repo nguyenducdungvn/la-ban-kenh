@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- *  LA BÀN KÊNH (LBK) – MÃ NGUỒN MỘT FILE cho Google Apps Script · bản 2026-12-02-0757
+ *  LA BÀN KÊNH (LBK) – MÃ NGUỒN MỘT FILE cho Google Apps Script · bản 2026-12-02-1259
  *  Ứng dụng: https://lbk.gieomamsuckhoe.com · Dự án RIÊNG, không dùng chung với MYT/QSK.
  * ============================================================================
  *  1. Tài khoản Google sở hữu các kênh › Google Sheet mới "LBK · La Bàn Kênh – Dữ liệu"
@@ -28,7 +28,9 @@ const LBK_TABS = {
   topics: ['id', 'key', 'pillar_id', 'title', 'format', 'status', 'planned', 'web_url', 'video_id', 'notes', 'updated'],
   video_daily: ['timestamp', 'video_id', 'key', 'age_h', 'views', 'likes', 'comments'], // giai đoạn B: video < 7 ngày tuổi
   refs: ['key', 'handle', 'channel_id', 'name', 'note'], // giai đoạn B: kênh đối chiếu (tùy chọn)
-  ideas: ['id', 'created', 'text', 'links', 'images', 'key', 'pillar_id', 'format', 'kind', 'title', 'outline', 'reason', 'confidence', 'by', 'status', 'topic_id', 'updated', 'goal', 'draft', 'voice', 'web_url', 'web_at'] // sổ ý tưởng (cột mới thêm ở cuối)
+  ideas: ['id', 'created', 'text', 'links', 'images', 'key', 'pillar_id', 'format', 'kind', 'title', 'outline', 'reason', 'confidence', 'by', 'status', 'topic_id', 'updated', 'goal', 'draft', 'voice', 'web_url', 'web_at'],
+  posts: ['id', 'idea_id', 'key', 'goal', 'title', 'body', 'voice', 'status', 'web_url', 'web_at', 'images', 'src', 'pack', 'created', 'updated'], // bài viết của ý tưởng (lần 25)
+  web_pages: ['key', 'path', 'url', 'title', 'desc', 'kind', 'og', 'lastmod', 'in_sitemap', 'issues', 'views', 'likes', 'post_id', 'updated'] // trang web của kênh (lần 26) // sổ ý tưởng (cột mới thêm ở cuối)
 };
 const LBK_SHORTS_MAX_S = 180;
 
@@ -251,7 +253,8 @@ function doPost(e) {
     if (!real || !b.t || b.t !== real) throw new Error('Mã truy cập không đúng hoặc đã đổi. Hãy kết nối lại bằng liên kết mới (chạy layLienKetUngDung).');
     const ACTIONS = { getAll, saveTopic, saveTopics, saveChannel, savePillars, tagVideo, tagVideos, collectNow, getIdeas, addIdea, updateIdea, reclassifyIdea, draftIdea,
       getAiSettings, setAiSettings, testAi, aiReview, getAnalytics, collectAnalyticsNow,
-      saveIdeaDraft, reviseDraft, getWebSettings, setWebSettings, testWeb, webPreview, webPublish };
+      saveIdeaDraft, reviseDraft, getWebSettings, setWebSettings, testWeb, webPreview, webPublish,
+      getPost, savePost, newPost, setPostStatus, deletePost, movePost, addIdeaImage, uploadPostImage, searchIdeas, drawFigure, ytPack, siteScan, siteOverview };
     const f = ACTIONS[b.a]; if (!f) throw new Error('Thao tác không hợp lệ: ' + b.a);
     out = { ok: true, result: f.apply(null, Array.isArray(b.args) ? b.args : []) };
   } catch (err) { out = { ok: false, error: err.message }; }
@@ -372,14 +375,15 @@ function ideaSheet_() {
 function ideaOut_(r) {
   const o = clean_(r);
   ['links', 'images', 'outline'].forEach(k => { try { o[k] = o[k] ? JSON.parse(o[k]) : []; } catch (e) { o[k] = []; } });
-  o.confidence = +o.confidence || 0;
+  o.confidence = +o.confidence || 0; delete o.draft;
   return o;
 }
 
 // Danh sách ý tưởng (mới nhất trước). Mặc định bỏ qua "bo"; tối đa 80 để nhẹ mạng.
 function getIdeas(all) {
   ideaSheet_();
-  return rows_('ideas').filter(r => all || r.status !== 'bo').reverse().slice(0, 80).map(ideaOut_);
+  const P = postsByIdea_();
+  return rows_('ideas').filter(r => all ? r.status === 'bo' : r.status !== 'bo').reverse().slice(0, 80).map(r => { const o = ideaOut_(r); delete o.draft; o.posts = P[o.id] || []; return o; });
 }
 
 function ideaFolder_() {
@@ -454,41 +458,14 @@ function aiClassify_(text, meta, imagesB64, goal, fb) {
   };
 }
 
-// Soạn bản nháp theo loại việc (kịch bản, bài đăng, đặc tả ứng dụng…) bằng AI, lưu vào cột draft.
-function draftIdea(id, voiceId) {
-  const r0 = rows_('ideas').find(x => x.id === id); if (!r0) throw new Error('Không thấy ý tưởng ' + id);
-  const ch = rows_('channels').find(c => c.key === r0.key) || {}, pil = rows_('pillars').find(p => p.key === r0.key && p.pillar_id === r0.pillar_id) || {};
-  let outline = [], meta = []; try { outline = JSON.parse(r0.outline || '[]'); meta = JSON.parse(r0.links || '[]'); } catch (e) { }
-  const g = IDEA_GOALS[r0.goal] ? r0.goal : 'video-dai';
-  const how = {
-    'video-dai': 'KỊCH BẢN VIDEO YOUTUBE 5–8 phút: tiêu đề + 3 phương án tiêu đề khác, ý tưởng ảnh bìa, mở đầu 15 giây (móc câu), các đoạn có lời thoại + gợi ý hình minh hoạ, kết + lời kêu gọi, mô tả video có chỗ chèn link bài web, 8 thẻ tag.',
-    'shorts': 'KỊCH BẢN SHORTS ≤ 60 giây: câu móc 3 giây đầu, 4–6 câu thoại ngắn kèm hình, câu kết; tiêu đề ≤ 60 ký tự; 3 hashtag.',
-    'bai-web': 'BÀI WEB/BLOG 800–1200 chữ: tiêu đề SEO, mô tả 155 ký tự, mục lục, các phần có tiêu đề phụ, kết luận, phần "Nguồn tham khảo" (ghi rõ cần kiểm chứng).',
-    'bai-dang': 'BÀI ĐĂNG MẠNG XÃ HỘI (Facebook/Zalo): 2 phiên bản – ngắn (≤ 80 chữ) và vừa (≤ 200 chữ), câu mở gây chú ý, 3–5 hashtag, gợi ý ảnh kèm.',
-    'ung-dung': 'ĐẶC TẢ ỨNG DỤNG/CÔNG CỤ để đưa cho Claude xây: mục tiêu, người dùng, các màn hình, tính năng bắt buộc/sau này, dữ liệu cần lưu, cách chạy (trang web 1 tệp/PWA), tiêu chí hoàn thành; cuối cùng là một ĐOẠN YÊU CẦU sẵn để dán vào Claude.',
-    'bai-hat': 'BÀI HÁT: tên bài, thể loại + nhịp gợi ý, lời gồm 2 đoạn + điệp khúc + cầu nối, gợi ý giai điệu/hợp âm cơ bản, mô tả video YouTube ngắn.',
-    'khoa-hoc': 'BÀI GIẢNG: mục tiêu học, 5–8 phần nội dung, ví dụ thực tế, 5 câu hỏi kiểm tra có đáp án, gợi ý slide.',
-    'ghi-chu': 'GHI CHÚ TƯ LIỆU: tóm tắt 5 ý, điều cần kiểm chứng, có thể dùng cho kênh/chủ đề nào.'
-  }[g];
-  const vid = voiceId !== undefined && voiceId !== null ? String(voiceId) : String(r0.voice || '');
-  const prompt = 'Bạn viết cho kênh "' + (ch.name || '') + '". Định hướng kênh: ' + (ch.note || '') + '\n' + voiceInstr_(ch, vid) + (pil.name ? '\nTrụ cột: ' + pil.name + ' – ' + pil.desc : '') +
-    '\nÝ tưởng: ' + r0.title + '\nNội dung gốc: """' + String(r0.text || '').slice(0, 3000) + '"""' + (outline.length ? '\nDàn ý: ' + outline.join(' / ') : '') +
-    (meta.length ? '\nNguồn kèm: ' + meta.map(m => m.title + ' ' + m.url).join(' ; ') : '') +
-    '\n\nHãy soạn ' + how + '\nViết tiếng Việt tự nhiên, đúng giọng kênh, không bịa số liệu/nghiên cứu; chỗ cần số liệu thì ghi [cần nguồn]. Trình bày bằng tiêu đề và gạch đầu dòng, không dùng bảng.';
-  let draft = aiCall_(prompt, [], { max_tokens: 8000, cont: 2 });
-  if (AI_TRUNC_) draft += '\n\n[… bản nháp dài quá giới hạn nên bị cắt ở đây – bấm "Soạn lại" hoặc chọn model khác]';
-  draft = draft.slice(0, 45000);
-  return withLock_(() => {
-    const list = rows_('ideas'), r = list.find(x => x.id === id);
-    r.draft = draft; r.voice = vid; r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
-  });
-}
+// (cũ) Soạn nháp: từ lần 25 mỗi lần soạn tạo một BÀI mới (lbk-posts.gs), không ghi đè bài cũ.
+function draftIdea(id, voiceId) { newPost(id, { voice: voiceId }); const r = rows_('ideas').find(x => x.id === id); const o = ideaOut_(r); delete o.draft; o.posts = postsByIdea_()[id] || []; return o; }
 
 // Thêm ý tưởng. o = {text, links:[url], images:[{name, b64, thumb}], sug:{key,pillar_id,format,kind,title,reason,confidence}}
 function addIdea(o) {
   o = o || {};
-  const text = String(o.text || '').slice(0, 8000), imgs = (o.images || []).slice(0, 4);
-  if (!text.trim() && !imgs.length && !(o.links || []).length) throw new Error('Ý tưởng đang trống.');
+  const text = String(o.text || '').slice(0, 8000), imgs = (o.images || []).filter(x => x && x.b64).slice(0, 4);
+  if (!text.trim() && !imgs.length && !(o.links || []).length && !o.imgCount) throw new Error('Ý tưởng đang trống.');
   // 1) ảnh vào Drive (ngoài khoá để không giữ Sheet lâu)
   const saved = [];
   if (imgs.length) {
@@ -503,7 +480,8 @@ function addIdea(o) {
   // 3) phân loại: AI nếu có key, không thì giữ đề xuất theo luật từ ứng dụng
   let s = Object.assign({ goal: 'video-dai', key: '', pillar_id: '', format: 'dai', kind: 'video', title: '', reason: '', confidence: 0, outline: [] }, o.sug || {}, { by: 'luat' });
   if (o.goal && IDEA_GOALS[o.goal]) s.goal = o.goal;
-  try { const a = aiClassify_(text, meta, imgs.map(x => x.b64), o.goal, o.sug); if (a) s = a; } catch (e) { s.reason = (s.reason ? s.reason + ' ' : '') + '(AI chưa chạy được: ' + String(e.message).slice(0, 120) + ')'; }
+  if (o.fix) s.by = 'tay'; // tạo từ trang kênh: giữ kênh/trụ cột/loại đã chọn, không để AI đổi
+  else try { const a = aiClassify_(text, meta, imgs.map(x => x.b64), o.goal, o.sug); if (a) s = a; } catch (e) { s.reason = (s.reason ? s.reason + ' ' : '') + '(AI chưa chạy được: ' + String(e.message).slice(0, 120) + ')'; }
   if (!s.title) s.title = ((meta[0] || {}).title || text.split('\n')[0] || 'Ý tưởng có ảnh').slice(0, 90);
   return withLock_(() => {
     ideaSheet_();
@@ -896,35 +874,30 @@ function ghRead_(repo, branch, path) {
 function ghCommit_(repo, branch, files, msg) {
   const ref = gh_('get', '/repos/' + repo + '/git/ref/heads/' + branch), head = ref.object.sha;
   const base = gh_('get', '/repos/' + repo + '/git/commits/' + head).tree.sha;
-  const tree = gh_('post', '/repos/' + repo + '/git/trees', { base_tree: base, tree: Object.keys(files).map(p => ({ path: p, mode: '100644', type: 'blob', content: files[p] })) });
+  const tree = gh_('post', '/repos/' + repo + '/git/trees', { base_tree: base, tree: Object.keys(files).map(p => typeof files[p] === 'string' ? { path: p, mode: '100644', type: 'blob', content: files[p] }
+    : { path: p, mode: '100644', type: 'blob', sha: gh_('post', '/repos/' + repo + '/git/blobs', { content: files[p].b64, encoding: 'base64' }).sha }) });
   const c = gh_('post', '/repos/' + repo + '/git/commits', { message: msg, tree: tree.sha, parents: [head] });
   gh_('patch', '/repos/' + repo + '/git/refs/heads/' + branch, { sha: c.sha });
   return c.sha;
 }
 
-// ---------- sửa bài ----------
-function saveIdeaDraft(id, f) {
-  f = f || {};
-  return withLock_(() => {
-    const list = rows_('ideas'), r = list.find(x => x.id === id); if (!r) throw new Error('Không thấy ý tưởng ' + id);
-    if (f.draft !== undefined) r.draft = String(f.draft).slice(0, 45000);
-    if (f.title !== undefined && String(f.title).trim()) r.title = String(f.title).trim().slice(0, 200);
-    r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
-  });
-}
+// ---------- sửa bài (bài viết – lbk-posts.gs) ----------
+function saveIdeaDraft(id, f) { return savePost(id, { title: (f || {}).title, body: (f || {}).draft }); } // tên cũ, giữ cho ứng dụng bản trước
 // AI sửa bản đang soạn theo lời dặn. Trả về chữ (ứng dụng đặt vào ô sửa, anh xem rồi mới Lưu).
 function reviseDraft(id, draft, instr) {
   if (!hasAi_()) throw new Error('Chưa nhập API key AI (Kết nối › Cài đặt AI).');
-  const r0 = rows_('ideas').find(x => x.id === id) || {};
+  const r0 = rows_('posts').find(x => x.id === id) || {};
   const ch = rows_('channels').find(c => c.key === r0.key) || {};
-  const text = String(draft || r0.draft || ''); if (!text.trim()) throw new Error('Bản nháp đang trống.');
+  const text = String(draft || r0.body || ''); if (!text.trim()) throw new Error('Bài đang trống.');
   instr = String(instr || '').trim().slice(0, 1000); if (!instr) throw new Error('Hãy ghi lời dặn (vd. rút gọn, thêm ví dụ, đổi mở đầu…).');
+  const keep = []; const masked = text.replace(/```svg[\s\S]*?```/g, m => { keep.push(m); return '[[HÌNH ' + keep.length + ']]'; });
   const prompt = 'Bạn là biên tập viên của kênh "' + (ch.name || '') + '". Định hướng kênh: ' + (ch.note || '') + '\n' + voiceInstr_(ch, String(r0.voice || '')) +
-    '\n\nBẢN ĐANG SOẠN (markdown):\n"""' + text.slice(0, 30000) + '"""\n\nLỜI DẶN CỦA CHỦ KÊNH: ' + instr +
-    '\n\nHãy trả về TOÀN BỘ bản đã sửa theo lời dặn (giữ markdown: # tiêu đề, - gạch đầu dòng, **đậm**), giữ nguyên phần không được dặn sửa, không bịa số liệu/nghiên cứu (chỗ cần số liệu ghi [cần nguồn]). Chỉ trả bản sửa, không giải thích.';
+    '\n\nBẢN ĐANG SOẠN (markdown):\n"""' + masked.slice(0, 30000) + '"""\n\nLỜI DẶN CỦA CHỦ KÊNH: ' + instr +
+    '\n\nHãy trả về TOÀN BỘ bản đã sửa theo lời dặn (giữ markdown: # tiêu đề, - gạch đầu dòng, **đậm**, giữ nguyên các dòng ![…](…) và [[HÌNH n]]), giữ nguyên phần không được dặn sửa, không bịa số liệu/nghiên cứu (chỗ cần số liệu ghi [cần nguồn]). Chỉ trả bản sửa, không giải thích.';
   let out = aiCall_(prompt, [], { max_tokens: 8000, cont: 2 });
   if (AI_TRUNC_) out += '\n\n[… bản sửa dài quá giới hạn nên bị cắt ở đây]';
-  return out.replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/, '$1').slice(0, 45000);
+  out = out.replace(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```\s*$/, '$1').replace(/\[\[HÌNH (\d+)\]\]/g, (m, k) => keep[+k - 1] || '');
+  return out.slice(0, 45000);
 }
 
 // ---------- markdown → HTML (đủ cho bài viết) ----------
@@ -935,12 +908,18 @@ function mdInline_(s) {
   s = escH_(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
   return s.replace(/\u0000(\d+)\u0000/g, (m, k) => { const l = links[+k], ext = /^https?:/.test(l[1]); return '<a href="' + escH_(l[1]) + '"' + (ext ? ' target="_blank" rel="noopener"' : '') + '>' + escH_(l[0]).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') + '</a>'; });
 }
-function md2html_(md) {
-  let h = '', list = '', para = [];
+// opt.img(src, alt) → đường dẫn ảnh trên trang ('' = bỏ ảnh)
+function figImg_(src, alt) { return '<figure style="margin:1.4em 0"><img src="' + escH_(src) + '" alt="' + escH_(alt) + '" loading="lazy" style="width:100%;height:auto;border-radius:12px;display:block">' + (alt ? '<figcaption style="font-size:.88rem;opacity:.75;text-align:center;margin-top:6px">' + escH_(alt) + '</figcaption>' : '') + '</figure>'; }
+function figSvg_(svg) { return '<figure style="margin:1.4em 0">' + cleanSvg_(svg).replace(/^<svg/i, '<svg style="width:100%;height:auto;display:block;border-radius:12px"') + '</figure>'; }
+function md2html_(md, opt) {
+  opt = opt || {}; let h = '', list = '', para = [], fence = null, fbuf = [];
   const flush = () => { if (para.length) { h += '<p>' + para.map(mdInline_).join('<br>') + '</p>\n'; para = []; } };
   const close = () => { flush(); if (list) { h += '</' + list + '>\n'; list = ''; } };
   String(md || '').replace(/\r/g, '').split('\n').forEach(l => {
     let m;
+    if (fence !== null) { if (/^\s*```\s*$/.test(l)) { if (fence === 'svg') { try { h += figSvg_(fbuf.join('\n')) + '\n'; } catch (e) { } } else h += '<pre><code>' + escH_(fbuf.join('\n')) + '</code></pre>\n'; fence = null; fbuf = []; } else fbuf.push(l); return; }
+    if ((m = l.match(/^\s*```\s*(\w*)\s*$/))) { close(); fence = m[1].toLowerCase(); return; }
+    if ((m = l.match(/^\s*!\[([^\]]*)\]\(([^)\s]+)\)\s*$/))) { close(); const u = opt.img ? opt.img(m[2], m[1]) : m[2]; if (u) h += figImg_(u, m[1]) + '\n'; return; }
     if ((m = l.match(/^\s*(#{1,6})\s+(.*?)\s*#*\s*$/))) { close(); const n = Math.min(4, Math.max(2, m[1].length)); h += '<h' + n + '>' + mdInline_(m[2]) + '</h' + n + '>\n'; }
     else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)) { close(); h += '<hr>\n'; }
     else if ((m = l.match(/^\s*>\s?(.*)/))) { close(); h += '<blockquote><p>' + mdInline_(m[1]) + '</p></blockquote>\n'; }
@@ -974,25 +953,41 @@ function webSlug_(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/
 function ngayVN_(d) { const p = String(d).split('-'); return (+p[2]) + '/' + (+p[1]) + '/' + p[0]; }
 
 // ---------- chuẩn bị một bài ----------
-// o = {slug, title, desc, kicker, muc, date (yyyy-mm-dd), refs, overwrite}
-function webPrepare_(id, o) {
-  o = o || {};
-  const r = rows_('ideas').find(x => x.id === id); if (!r) throw new Error('Không thấy ý tưởng ' + id);
+// id = mã bài (bv-…). o = {slug, title, desc, kicker, muc, date (yyyy-mm-dd), refs, overwrite, imgNotes: 'xoa' | 'giu'}
+function webPrepare_(id, o, live) {
+  o = o || {}; postSheet_();
+  const r = rows_('posts').find(x => x.id === id); if (!r) throw new Error('Không thấy bài ' + id);
   const S = WEB_SITES[r.key]; if (!S) throw new Error('Kênh "' + r.key + '" chưa có trang web để đăng.');
-  const sp = splitDraft_(r.draft || ''); if (!sp.body) throw new Error('Ý tưởng chưa có bản nháp – soạn hoặc sửa bài trước.');
+  const sp = splitDraft_(r.body || ''); if (!sp.body) throw new Error('Bài đang trống – soạn hoặc sửa bài trước.');
   const title = String(o.title || sp.title || r.title || '').trim().slice(0, 160); if (!title) throw new Error('Bài cần tiêu đề.');
   const desc = String(o.desc || sp.desc || '').trim().slice(0, 300);
   const oldSlug = r.web_url ? String(r.web_url).replace(/^.*\/([^/]+)\.html$/, '$1') : '', slug = webSlug_(o.slug || oldSlug || title), date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyy-MM-dd');
-  const pil = rows_('pillars').find(p => p.key === r.key && p.pillar_id === r.pillar_id) || {};
+  const idea = rows_('ideas').find(x => x.id === r.idea_id) || {};
+  const pil = rows_('pillars').find(p => p.key === r.key && p.pillar_id === idea.pillar_id) || {};
+  const notes = imgNotes_(sp.body), keepNotes = o.imgNotes === 'giu';
+  const body = keepNotes ? sp.body : stripImgNotes_(sp.body);
   const warn = [];
-  const need = (sp.body.match(/\[cần nguồn[^\]]*\]/gi) || []).length; if (need) warn.push('Còn ' + need + ' chỗ [cần nguồn] – sửa bài trước khi đăng.');
+  const need = (body.match(/\[cần nguồn[^\]]*\]/gi) || []).length; if (need) warn.push('Còn ' + need + ' chỗ [cần nguồn] – sửa bài trước khi đăng.');
   if (desc.length < 50) warn.push('Mô tả ngắn quá (nên 120–160 ký tự).');
-  if (/\[…|bị cắt ở đây/.test(sp.body)) warn.push('Bản nháp có đoạn bị cắt – sửa lại trước khi đăng.');
-  const words = sp.body.split(/\s+/).length, mins = Math.max(2, Math.round(words / 220));
-  const P = { r: r, S: S, slug: slug, title: title, desc: desc, date: date, body: sp.body, html: md2html_(sp.body), mins: mins, words: words, warn: warn,
+  if (/\[…|bị cắt ở đây/.test(body)) warn.push('Bài có đoạn bị cắt – sửa lại trước khi đăng.');
+  if (notes.length) warn.push(notes.length + ' ghi chú gợi ý ảnh ' + (keepNotes ? 'sẽ GIỮ trong bài.' : 'sẽ được xoá khỏi bài đăng (bài trong LBK vẫn giữ). Muốn có hình: ✏ Sửa › 🎨 Vẽ minh hoạ hoặc 🖼 chèn ảnh.'));
+  // ảnh: ![mô tả](drive:ID) → tệp trong kho trang (đăng thật) hoặc ảnh xem trước của Drive
+  const used = [], idir = S.kind === 'bep' ? 'img/kien-thuc/' : 'img/bai-viet/';
+  const img = (src, alt) => {
+    const m = String(src).match(/^drive:([\w-]+)$/); if (!m) return /^https:\/\//.test(src) ? src : '';
+    let u = used.find(x => x.id === m[1]); if (!u) { u = { id: m[1], alt: alt, name: slug + '-' + (used.length + 1) + '.jpg' }; used.push(u); }
+    return live ? '../' + idir + u.name : 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w1000';
+  };
+  const words = body.replace(/```[\s\S]*?```/g, '').split(/\s+/).length, mins = Math.max(2, Math.round(words / 220));
+  const P = { r: r, idea: idea, S: S, slug: slug, title: title, desc: desc, date: date, body: body, html: md2html_(body, { img: img }), mins: mins, words: words, warn: warn, used: used, idir: idir,
     kicker: String(o.kicker || pil.name || '').slice(0, 80), muc: o.muc || '', refs: String(o.refs || '').trim().slice(0, 3000), overwrite: !!o.overwrite };
   P.path = S.dir + '/' + slug + '.html'; P.url = S.base + P.path;
+  P.og = used.length ? S.base + idir + used[0].name : '';
   return P;
+}
+// tệp ảnh nhị phân cho commit (chỉ khi đăng thật)
+function webImgFiles_(P, files) {
+  P.used.forEach(u => { try { files[P.idir + u.name] = { b64: Utilities.base64Encode(DriveApp.getFileById(u.id).getBlob().getBytes()) }; } catch (e) { throw new Error('Không đọc được ảnh trong Drive (' + u.id + '): ' + e.message); } });
 }
 
 function webFilesNha_(P) {
@@ -1000,16 +995,17 @@ function webFilesNha_(P) {
   let man = []; try { man = man0 ? JSON.parse(man0) : []; } catch (e) { man = []; }
   const mine = man.find(x => x.slug === P.slug), exists = mine ? true : ghRead_(S.repo, S.branch, P.path) !== null;
   if (exists && !mine) throw new Error('Trang ' + P.path + ' đã có (bài làm tay) – đổi đường dẫn (slug) khác.');
-  if (mine && mine.idea !== P.r.id && !P.overwrite) throw new Error('Đường dẫn ' + P.slug + ' đang là bài của ý tưởng ' + mine.idea + ' – đổi slug khác.');
+  if (mine && mine.idea !== P.r.id && mine.idea !== P.r.idea_id && !P.overwrite) throw new Error('Đường dẫn ' + P.slug + ' đang là bài của ý tưởng ' + mine.idea + ' – đổi slug khác.');
   const page = webPageNha_(P);
   man = man.filter(x => x.slug !== P.slug); man.unshift({ slug: P.slug, title: P.title, desc: P.desc, date: P.date, kicker: P.kicker, idea: P.r.id });
   man.sort((a, b) => (b.date + b.slug) < (a.date + a.slug) ? -1 : 1);
   const files = {}; files[P.path] = page; files[S.dir + '/lbk-bai.json'] = JSON.stringify(man, null, 1) + '\n'; files[S.dir + '/moi.html'] = webListNha_(S, man);
   const sm = ghRead_(S.repo, S.branch, 'sitemap.xml'); if (sm) files['sitemap.xml'] = sitemapPut_(sitemapPut_(sm, S.base + P.path, P.date), S.base + S.dir + '/moi.html', P.date);
+  if (P.live) webImgFiles_(P, files);
   return { files: files, page: page, update: !!mine };
 }
-function nhaHead_(S, t, desc, url, pre) {
-  const og = S.og ? S.base + S.og : '';
+function nhaHead_(S, t, desc, url, pre, ogUrl) {
+  const og = ogUrl || (S.og ? S.base + S.og : '');
   return '<!DOCTYPE html>\n<html lang="vi">\n<head>\n' + (pre || '') + '<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n' +
     '<title>' + escH_(t) + ' | ' + escH_(S.name) + '</title>\n<meta name="description" content="' + escH_(desc) + '">\n<meta name="theme-color" content="' + S.color + '">\n' +
     '<meta property="og:type" content="article">\n<meta property="og:title" content="' + escH_(t) + '">\n<meta property="og:description" content="' + escH_(desc) + '">\n<meta property="og:url" content="' + url + '">\n' +
@@ -1028,7 +1024,7 @@ function nhaFoot_(S, post) {
 }
 function webPageNha_(P) {
   const S = P.S;
-  return nhaHead_(S, P.title, P.desc, P.url, '<!-- ' + S.name + ' – bài đăng từ La Bàn Kênh (' + P.date + ', ý tưởng ' + P.r.id + '). Sửa bài trong LBK rồi đăng lại, đừng sửa tay. -->\n') +
+  return nhaHead_(S, P.title, P.desc, P.url, '<!-- ' + S.name + ' – bài đăng từ La Bàn Kênh (' + P.date + ', bài ' + P.r.id + ', ý tưởng ' + P.r.idea_id + '). Sửa bài trong LBK rồi đăng lại, đừng sửa tay. -->\n', P.og) +
     '\n<main class="wrap">\n  <div class="hero">\n' + (P.kicker ? '    <span class="kicker">' + escH_(P.kicker) + '</span>\n' : '') + '    <h1>' + escH_(P.title) + '</h1>\n' +
     (P.desc ? '    <p class="dek">' + escH_(P.desc) + '</p>\n' : '') + '    <div class="meta"><span>Nguyễn Đức Dũng</span><span>' + ngayVN_(P.date) + '</span><span>Đọc khoảng ' + P.mins + ' phút</span></div>\n' +
     '    <div class="post-actions" data-slug="' + P.slug + '"></div>\n  </div>\n\n  <article>\n' + P.html +
@@ -1062,11 +1058,23 @@ function bepKhung_(S, css, t, desc, url, ogImg, than, ve) {
     '<header><div class="nav"><a class="logo" href="' + ve + '">Bếp Cô Kỹ<small>Ăn với cơm thôi cũng phải đẹp</small></a><a class="back" href="' + ve + 'kien-thuc/">Kiến thức bếp</a></div></header>\n<main class="wrap">\n' + than + '\n</main>\n' +
     '<footer><div class="wrap"><small>© 2026 Trần Thị Kỹ · bepcoky.com · <a href="' + ve + '#mien-tru">Miễn trừ trách nhiệm</a> · Zalo <a href="https://zalo.me/0342668311" target="_blank" rel="noopener">0342.668.311</a> · <a href="https://www.facebook.com/tran.ky.794" target="_blank" rel="noopener">Facebook Trần Thị Kỹ</a></small></div></footer>\n<script src="' + ve + 'lien-ket.js"></script>\n<script src="' + ve + 'giao-dien.js"></script>\n</body>\n</html>\n';
 }
+// nguồn md cho công cụ dựng của Bếp: ảnh và hình vẽ thành khối HTML (python-markdown giữ nguyên khối HTML)
+function bepMd_(P) {
+  let fence = null, buf = []; const out = [];
+  String(P.body).split('\n').forEach(l => {
+    let m;
+    if (fence !== null) { if (/^\s*```\s*$/.test(l)) { if (fence === 'svg') { try { out.push('', figSvg_(buf.join('\n')).replace(/\n/g, ' '), ''); } catch (e) { } } else out.push('```', ...buf, '```'); fence = null; buf = []; } else buf.push(l); return; }
+    if ((m = l.match(/^\s*```\s*(\w*)\s*$/))) { fence = m[1].toLowerCase(); return; }
+    if ((m = l.match(/^\s*!\[([^\]]*)\]\(drive:([\w-]+)\)\s*$/))) { const u = P.used.find(x => x.id === m[2]); if (u) out.push('', figImg_('../' + P.idir + u.name, m[1]), ''); return; }
+    out.push(l);
+  });
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
 function webFilesBep_(P) {
   const S = P.S, MUC = S.muc, TEN = {}; MUC.forEach(m => TEN[m[0]] = m[1]);
   if (!TEN[P.muc]) throw new Error('Chọn chuyên mục Kiến thức bếp cho bài.');
   const src0 = ghRead_(S.repo, S.branch, S.dir + '/_nguon/' + P.slug + '.md');
-  const mine = src0 && new RegExp('^lbk:\\s*' + P.r.id + '\\s*$', 'm').test(src0);
+  const mine = src0 && new RegExp('^lbk:\\s*(' + P.r.id + '|' + P.r.idea_id + ')\\s*$', 'm').test(src0);
   if (src0 && !mine) {
     if (/^lbk:/m.test(src0) && P.overwrite) { } else throw new Error('Bài ' + P.slug + ' đã có trong Kiến thức bếp' + (/^lbk:/m.test(src0) ? ' (của ý tưởng khác)' : ' (bài làm tay)') + ' – đổi đường dẫn (slug) khác.');
   }
@@ -1075,12 +1083,12 @@ function webFilesBep_(P) {
   let all = bepData_(S).filter(b => b.slug !== P.slug);
   const me = { slug: P.slug, tieu_de: P.title, muc: P.muc, anh: '', tom_tat: P.desc, ngay: P.date };
   all.push(me); all.sort((a, b) => (b.ngay + b.slug) < (a.ngay + a.slug) ? -1 : (b.ngay + b.slug) > (a.ngay + a.slug) ? 1 : 0);
-  const md = '---\nslug: ' + P.slug + '\ntieu_de: ' + P.title.replace(/\n/g, ' ') + '\nmuc: ' + P.muc + '\nanh: \nchu_thich_anh: \ntom_tat: ' + P.desc.replace(/\n/g, ' ') + '\nngay: ' + P.date + '\nlink: \ntham_khao: ' + P.refs.replace(/\n/g, ' ') + '\nlbk: ' + P.r.id + '\n---\n' + P.body + '\n';
+  const md = '---\nslug: ' + P.slug + '\ntieu_de: ' + P.title.replace(/\n/g, ' ') + '\nmuc: ' + P.muc + '\nanh: \nchu_thich_anh: \ntom_tat: ' + P.desc.replace(/\n/g, ' ') + '\nngay: ' + P.date + '\nlink: \ntham_khao: ' + P.refs.replace(/\n/g, ' ') + '\nlbk: ' + P.r.id + '\n---\n' + bepMd_(P) + '\n';
   const cung = all.filter(x => x.muc === P.muc && x.slug !== P.slug).slice(0, 4).map(x => '<li><a href="' + x.slug + '.html">' + escH_(x.tieu_de) + '</a></li>').join('');
   const noi = '<p class="crumb"><a href="../">Trang chủ</a> › <a href="./">Kiến thức bếp</a> › <a href="./#' + P.muc + '">' + escH_(TEN[P.muc]) + '</a></p>\n<article>\n<p class="tag">' + escH_(TEN[P.muc]) + '</p>\n<h1>' + escH_(P.title) + '</h1>\n<p class="meta">Trần Thị Kỹ · ' + ngayVN_(P.date) + '</p>\n\n' + P.html + '\n' +
     '<div class="note">' + (P.refs ? '<p><b>Mình tham khảo:</b> ' + escH_(P.refs) + '</p>' : '') + '<p>Kinh nghiệm và kiến thức bếp nhà, mình viết lại theo cách hiểu của mình – không thay lời khuyên của bác sĩ, chuyên gia dinh dưỡng. Thấy chỗ nào chưa đúng, các chị em nhắn mình sửa nhé.</p></div>\n' +
     (cung ? '<div class="more"><h2>Cùng chuyên mục</h2><ul>' + cung + '</ul></div>\n' : '') + '<div class="cta"><a class="btn" href="./">Xem mọi bài kiến thức</a><a class="btn ghost" href="../#dat-hang">Đặt món Cô Kỹ làm</a></div>\n</article>';
-  const page = bepKhung_(S, css, P.title, P.desc, 'kien-thuc/' + P.slug + '.html', 'img/og/bepcoky.jpg', noi);
+  const page = bepKhung_(S, css, P.title, P.desc, 'kien-thuc/' + P.slug + '.html', P.used.length ? P.idir + P.used[0].name : 'img/og/bepcoky.jpg', noi);
   // trang danh sách + kien-thuc.js (giống dung_kien_thuc.py)
   const the = MUC.map(m => { const ds = all.filter(x => x.muc === m[0]);
     return '<section id="' + m[0] + '"><h2>' + m[2] + ' ' + escH_(m[1]) + '</h2><p class="lead2">' + escH_(m[3]) + '</p>' + (ds.length ? '<div class="cards">' + ds.map(x => '<a class="card" href="' + x.slug + '.html">' + (x.anh ? '<img src="../img/kien-thuc/' + escH_(x.anh) + '" alt="" loading="lazy">' : '') + '<b>' + escH_(x.tieu_de) + '</b><span>' + escH_(x.tom_tat) + '</span></a>').join('') + '</div>' : '<p class="soon">Em đang tìm hiểu, sắp có bài các bác nhé.</p>') + '</section>'; }).join('');
@@ -1090,7 +1098,7 @@ function webFilesBep_(P) {
   const pj = o => '{\n' + ['slug', 'tieu_de', 'muc', 'anh', 'tom_tat', 'ngay'].map(k => JSON.stringify(k) + ': ' + JSON.stringify(o[k] || '')).join(',\n') + '\n}';
   const kt = '/* Tự sinh bởi _cong-cu/dung_kien_thuc.py – đừng sửa tay, sửa bài trong kien-thuc/_nguon/ rồi chạy lại. */\nwindow.KIEN_THUC_MUC = ' +
     JSON.stringify(MUC.map(m => ({ k: m[0], t: m[1], ic: m[2] }))).replace(/","/g, '", "').replace(/":"/g, '": "').replace(/},\{/g, '}, {') + ';\nwindow.KIEN_THUC = [\n' + all.map(pj).join(',\n') + '\n];\n';
-  const files = {}; files[S.dir + '/_nguon/' + P.slug + '.md'] = md; files[P.path] = page; files[S.dir + '/index.html'] = idx; files['kien-thuc.js'] = kt;
+  const files = {}; if (P.live) webImgFiles_(P, files); files[S.dir + '/_nguon/' + P.slug + '.md'] = md; files[P.path] = page; files[S.dir + '/index.html'] = idx; files['kien-thuc.js'] = kt;
   const sm = ghRead_(S.repo, S.branch, 'sitemap.xml'); if (sm) files['sitemap.xml'] = sitemapPut_(sitemapPut_(sm, S.base + P.path, P.date), S.base + S.dir + '/', all[0].ngay > P.date ? all[0].ngay : P.date);
   return { files: files, page: page, update: !!mine };
 }
@@ -1098,22 +1106,321 @@ function webFilesBep_(P) {
 // ---------- API cho ứng dụng ----------
 // Xem trước: trả trang HTML của bài + danh sách tệp sẽ ghi + cảnh báo (không ghi gì)
 function webPreview(id, o) {
-  const P = webPrepare_(id, o), F = P.S.kind === 'bep' ? webFilesBep_(P) : webFilesNha_(P);
-  return { html: F.page, url: P.url, path: P.path, slug: P.slug, title: P.title, desc: P.desc, files: Object.keys(F.files), warn: P.warn, update: F.update, words: P.words, repo: P.S.repo };
+  const P = webPrepare_(id, o, false), F = P.S.kind === 'bep' ? webFilesBep_(P) : webFilesNha_(P);
+  const files = Object.keys(F.files).concat(P.used.map(u => P.idir + u.name));
+  return { html: F.page, url: P.url, path: P.path, slug: P.slug, title: P.title, desc: P.desc, files: files, warn: P.warn, update: F.update, words: P.words, repo: P.S.repo, images: P.used.length };
 }
 function webPublish(id, o) {
-  const P = webPrepare_(id, o);
+  const P = webPrepare_(id, o, true); P.live = true;
   if (P.warn.some(w => /cần nguồn|bị cắt/.test(w))) throw new Error(P.warn.filter(w => /cần nguồn|bị cắt/.test(w)).join(' '));
   if (!ghTok_()) throw new Error('Chưa nhập GitHub token (Kết nối › Đăng bài web).');
   const F = P.S.kind === 'bep' ? webFilesBep_(P) : webFilesNha_(P);
   const sha = ghCommit_(P.S.repo, P.S.branch, F.files, (F.update ? 'Sửa bài' : 'Bài mới') + ': ' + P.title + ' (La Bàn Kênh, ' + P.r.id + ')');
-  const idea = withLock_(() => {
-    const list = rows_('ideas'), r = list.find(x => x.id === id);
-    r.web_url = P.url; r.web_at = new Date(); r.updated = new Date(); writeAll_('ideas', list);
-    if (r.topic_id) { const ts = rows_('topics'), t = ts.find(x => x.id === r.topic_id); if (t) { t.web_url = P.url; t.updated = new Date(); writeAll_('topics', ts); } }
-    return ideaOut_(r);
+  const post = withLock_(() => {
+    const r = getPostRow_(id); r.web_url = P.url; r.web_at = new Date(); r.updated = new Date(); putRow_('posts', r);
+    const il = rows_('ideas'), x = il.find(i => i.id === r.idea_id);
+    if (x) { x.web_url = P.url; x.web_at = new Date(); x.updated = new Date(); writeAll_('ideas', il);
+      if (x.topic_id) { const ts = rows_('topics'), t = ts.find(y => y.id === x.topic_id); if (t) { t.web_url = P.url; t.updated = new Date(); writeAll_('topics', ts); } } }
+    return postOut_(r, true);
   });
-  return { url: P.url, commit: sha, repo: P.S.repo, files: Object.keys(F.files), update: F.update, idea: idea };
+  return { url: P.url, commit: sha, repo: P.S.repo, files: Object.keys(F.files), update: F.update, post: post, title: P.title, desc: P.desc, topic_id: (P.idea || {}).topic_id || '' };
+}
+
+
+/**
+ * LA BÀN KÊNH (LBK) – phần 8: BÀI VIẾT (lần 25).
+ * - Mỗi ý tưởng có NHIỀU bài (tab "posts"): kịch bản YouTube, bài web, bài đăng MXH… soạn bài mới KHÔNG xoá bài cũ.
+ *   Bài: sửa, lưu trữ, khôi phục, xoá hẳn, chuyển sang ý tưởng khác, viết bài mới dựa trên bài này.
+ * - Danh sách ý tưởng chỉ gửi "tóm tắt bài" (nhẹ mạng); nội dung đầy đủ lấy khi mở bài (getPost).
+ * - Ảnh: tải TỪNG ảnh (addIdeaImage / uploadPostImage) để mạng yếu không hỏng cả ý tưởng.
+ * - Tìm ý tưởng trong cả kho (kể cả lưu trữ, bài viết). Vẽ hình minh hoạ 2D (SVG) bằng AI. Gói đăng YouTube.
+ * Cột "draft" cũ của ideas được chuyển sang posts một lần (migratePosts_).
+ */
+const POST_STATUS = ['nhap', 'luu-tru'];
+
+function postSheet_() {
+  let s = sh_('posts');
+  if (!s) { s = ss_().insertSheet('posts'); s.getRange(1, 1, 1, LBK_TABS.posts.length).setValues([LBK_TABS.posts]).setFontWeight('bold'); s.setFrozenRows(1); }
+  else if (s.getLastColumn() < LBK_TABS.posts.length) s.getRange(1, 1, 1, LBK_TABS.posts.length).setValues([LBK_TABS.posts]).setFontWeight('bold');
+  migratePosts_();
+  return s;
+}
+// Chuyển bản nháp cũ (ideas.draft) thành bài – chạy một lần
+function migratePosts_() {
+  if (P_().getProperty('POSTS_MIGRATED') || !sh_('ideas')) return;
+  withLock_(() => {
+    if (P_().getProperty('POSTS_MIGRATED')) return;
+    const ideas = rows_('ideas'), out = []; let n = 0;
+    ideas.forEach(r => { if (String(r.draft || '').trim()) { n++; out.push({ id: 'bv-' + ('000' + n).slice(-4), idea_id: r.id, key: r.key, goal: r.goal || 'video-dai', title: r.title, body: r.draft, voice: r.voice || '', status: 'nhap', web_url: r.web_url || '', web_at: r.web_at || '', images: '[]', src: '', pack: '', created: r.updated || r.created || new Date(), updated: r.updated || new Date() }); } });
+    if (out.length) append_('posts', out);
+    P_().setProperty('POSTS_MIGRATED', new Date().toISOString());
+  });
+}
+function postOut_(r, full) {
+  const o = clean_(r); try { o.images = o.images ? JSON.parse(o.images) : []; } catch (e) { o.images = []; }
+  try { o.pack = o.pack ? JSON.parse(o.pack) : null; } catch (e) { o.pack = null; }
+  o.len = String(r.body || '').length;
+  if (!full) { o.peek = String(r.body || '').slice(0, 300); delete o.body; }
+  return o;
+}
+function nextPostId_(list) { return 'bv-' + ('000' + (list.reduce((m, x) => Math.max(m, +String(x.id).replace(/\D/g, '') || 0), 0) + 1)).slice(-4); }
+// Ghi MỘT dòng (không ghi lại cả tab – bài dài, mạng yếu)
+function putRow_(name, o) {
+  const s = sh_(name), h = LBK_TABS[name], n = s.getLastRow();
+  if (s.getLastColumn() < h.length) s.getRange(1, 1, 1, h.length).setValues([h]).setFontWeight('bold');
+  const ids = n > 1 ? s.getRange(2, 1, n - 1, 1).getValues().map(x => String(x[0])) : [], k = ids.indexOf(String(o.id));
+  const row = [h.map(c => o[c] === undefined || o[c] === null ? '' : o[c])];
+  if (k < 0) s.getRange(n + 1, 1, 1, h.length).setValues(row); else s.getRange(k + 2, 1, 1, h.length).setValues(row);
+}
+function getPostRow_(id) { const r = rows_('posts').find(x => x.id === id); if (!r) throw new Error('Không thấy bài ' + id); return r; }
+
+// ---------- API bài viết ----------
+function getPost(id) { postSheet_(); return postOut_(getPostRow_(id), true); }
+function savePost(id, f) {
+  f = f || {};
+  return withLock_(() => {
+    postSheet_(); const r = getPostRow_(id);
+    if (f.body !== undefined) r.body = String(f.body).slice(0, 45000);
+    if (f.title !== undefined && String(f.title).trim()) r.title = String(f.title).trim().slice(0, 200);
+    if (f.goal !== undefined && IDEA_GOALS[f.goal]) r.goal = f.goal;
+    if (f.images !== undefined) r.images = JSON.stringify((f.images || []).slice(0, 12).map(im => ({ id: String(im.id || ''), url: String(im.url || ''), thumb: String(im.thumb || '').slice(0, 10000), alt: String(im.alt || '').slice(0, 200), k: String(im.k || '') })));
+    r.updated = new Date(); putRow_('posts', r); return postOut_(r, true);
+  });
+}
+// Bài mới cho ý tưởng: o = {goal, voice, src (mã bài làm nguồn), blank (true = bài trống), title, body}
+function newPost(ideaId, o) {
+  o = o || {}; postSheet_();
+  const idea = rows_('ideas').find(x => x.id === ideaId); if (!idea) throw new Error('Không thấy ý tưởng ' + ideaId);
+  const goal = IDEA_GOALS[o.goal] ? o.goal : (idea.goal || 'video-dai');
+  const vid = o.voice !== undefined && o.voice !== null ? String(o.voice) : String(idea.voice || '');
+  let body = String(o.body || ''), title = String(o.title || '');
+  if (!o.blank && !body) { const src = o.src ? getPostRow_(o.src) : null; body = aiDraft_(idea, goal, vid, src); }
+  if (!title) { const sp = splitDraft_(body); title = (sp.title || idea.title || '').slice(0, 200); }
+  return withLock_(() => {
+    const list = rows_('posts');
+    const r = { id: nextPostId_(list), idea_id: ideaId, key: idea.key, goal: goal, title: title || '(bài mới)', body: body.slice(0, 45000), voice: vid, status: 'nhap', web_url: '', web_at: '', images: '[]', src: o.src || '', pack: '', created: new Date(), updated: new Date() };
+    append_('posts', [r]);
+    if (goal !== idea.goal || vid !== String(idea.voice || '')) { const il = rows_('ideas'), x = il.find(i => i.id === ideaId); x.goal = goal; x.voice = vid; x.updated = new Date(); writeAll_('ideas', il); }
+    return postOut_(r, true);
+  });
+}
+function setPostStatus(id, st) {
+  if (POST_STATUS.indexOf(st) < 0) throw new Error('Trạng thái không hợp lệ');
+  return withLock_(() => { const r = getPostRow_(id); r.status = st; r.updated = new Date(); putRow_('posts', r); return postOut_(r); });
+}
+// Xoá hẳn (ứng dụng hỏi xác nhận). Bài đã đăng web: trang trên web vẫn còn – xoá trên web làm tay.
+function deletePost(id) {
+  return withLock_(() => { const list = rows_('posts'), r = list.find(x => x.id === id); if (!r) throw new Error('Không thấy bài ' + id);
+    writeAll_('posts', list.filter(x => x.id !== id)); return { id: id, web_url: r.web_url || '' }; });
+}
+function movePost(id, ideaId) {
+  return withLock_(() => {
+    const idea = rows_('ideas').find(x => x.id === ideaId); if (!idea) throw new Error('Không thấy ý tưởng ' + ideaId);
+    const r = getPostRow_(id); r.idea_id = ideaId; if (idea.key && !r.web_url) r.key = idea.key; r.updated = new Date(); putRow_('posts', r); return postOut_(r);
+  });
+}
+// tóm tắt bài theo ý tưởng – gắn vào getIdeas
+function postsByIdea_() {
+  postSheet_();
+  const m = {}; rows_('posts').forEach(r => { (m[r.idea_id] = m[r.idea_id] || []).push(postOut_(r)); });
+  return m;
+}
+
+// ---------- ảnh (từng ảnh một) ----------
+function saveImg_(im, prefix) {
+  if (!im || !im.b64) throw new Error('Ảnh trống.');
+  if (String(im.b64).length > 3000000) throw new Error('Ảnh quá lớn (tối đa ~2 MB sau khi thu nhỏ).');
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd-HHmmss');
+  const f = ideaFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(im.b64), 'image/jpeg', prefix + '-' + stamp + '-' + Math.floor(Math.random() * 1000) + '.jpg'));
+  return { id: f.getId(), url: f.getUrl(), thumb: String(im.thumb || '').length <= 10000 ? String(im.thumb || '') : '', alt: String(im.alt || '').slice(0, 200), k: String(im.k || '').slice(0, 40) };
+}
+// k = mã ảnh do ứng dụng đặt: gửi lại (mạng chập chờn) không tạo ảnh trùng
+function imgDup_(json, k) { if (!k) return false; try { return JSON.parse(json || '[]').some(x => x.k === k); } catch (e) { return false; } }
+function addIdeaImage(id, im) {
+  const r0 = rows_('ideas').find(x => x.id === id); if (!r0) throw new Error('Không thấy ý tưởng ' + id);
+  if (imgDup_(r0.images, im && im.k)) return ideaOut_(r0);
+  const s = saveImg_(im, id);
+  return withLock_(() => {
+    const list = rows_('ideas'), r = list.find(x => x.id === id); if (!r) throw new Error('Không thấy ý tưởng ' + id);
+    let a = []; try { a = JSON.parse(r.images || '[]'); } catch (e) { }
+    if (a.length >= 8) throw new Error('Ý tưởng đã đủ 8 ảnh.');
+    a.push(s); r.images = JSON.stringify(a); r.updated = new Date(); writeAll_('ideas', list); return ideaOut_(r);
+  });
+}
+function uploadPostImage(id, im) {
+  const r0 = getPostRow_(id); if (imgDup_(r0.images, im && im.k)) return postOut_(r0, true);
+  const s = saveImg_(im, id);
+  return withLock_(() => {
+    const r = getPostRow_(id); let a = []; try { a = JSON.parse(r.images || '[]'); } catch (e) { }
+    if (a.length >= 12) throw new Error('Bài đã đủ 12 ảnh.');
+    a.push(s); r.images = JSON.stringify(a); r.updated = new Date(); putRow_('posts', r); return postOut_(r, true);
+  });
+}
+
+// ---------- tìm trong cả kho ----------
+function searchIdeas(q) {
+  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+  const words = norm(q).split(/\s+/).filter(w => w.length > 1); if (!words.length) return [];
+  ideaSheet_(); const P = postsByIdea_(), postsTxt = {};
+  rows_('posts').forEach(p => { postsTxt[p.idea_id] = (postsTxt[p.idea_id] || '') + ' ' + p.title + ' ' + String(p.body || '').slice(0, 3000); });
+  const hits = [];
+  rows_('ideas').forEach(r => {
+    const tt = norm(r.title), all = norm([r.id, r.title, r.text, r.links, r.outline].join(' ') + ' ' + (postsTxt[r.id] || ''));
+    if (!words.every(w => all.indexOf(w) >= 0)) return;
+    hits.push({ r: r, s: words.reduce((m, w) => m + (tt.indexOf(w) >= 0 ? 3 : 1), 0) });
+  });
+  hits.sort((a, b) => b.s - a.s || (String(b.r.id) > String(a.r.id) ? 1 : -1));
+  return hits.slice(0, 40).map(h => { const o = ideaOut_(h.r); delete o.draft; o.posts = P[o.id] || []; return o; });
+}
+
+// ---------- AI: soạn, vẽ minh hoạ, gói đăng YouTube ----------
+const POST_HOW = {
+  'video-dai': 'KỊCH BẢN VIDEO YOUTUBE 5–8 phút: tiêu đề + 3 phương án tiêu đề khác, ý tưởng ảnh bìa, mở đầu 15 giây (móc câu), các đoạn có lời thoại + gợi ý hình minh hoạ, kết + lời kêu gọi, mô tả video có chỗ chèn link bài web, 8 thẻ tag.',
+  'shorts': 'KỊCH BẢN SHORTS ≤ 60 giây: câu móc 3 giây đầu, 4–6 câu thoại ngắn kèm hình, câu kết; tiêu đề ≤ 60 ký tự; 3 hashtag.',
+  'bai-web': 'BÀI WEB/BLOG 800–1200 chữ: dòng đầu "Tiêu đề SEO: …", dòng hai "Mô tả: …" (≤155 ký tự), rồi các phần có tiêu đề phụ (##), kết luận, phần "## Nguồn tham khảo" (ghi rõ cần kiểm chứng). Chỗ nên có hình thì ghi riêng một dòng dạng [Ảnh: mô tả hình cần có]. Không viết mục lục.',
+  'bai-dang': 'BÀI ĐĂNG MẠNG XÃ HỘI (Facebook/Zalo): 2 phiên bản – ngắn (≤ 80 chữ) và vừa (≤ 200 chữ), câu mở gây chú ý, 3–5 hashtag, gợi ý ảnh kèm.',
+  'ung-dung': 'ĐẶC TẢ ỨNG DỤNG/CÔNG CỤ để đưa cho Claude xây: mục tiêu, người dùng, các màn hình, tính năng bắt buộc/sau này, dữ liệu cần lưu, cách chạy (trang web 1 tệp/PWA), tiêu chí hoàn thành; cuối cùng là một ĐOẠN YÊU CẦU sẵn để dán vào Claude.',
+  'bai-hat': 'BÀI HÁT: tên bài, thể loại + nhịp gợi ý, lời gồm 2 đoạn + điệp khúc + cầu nối, gợi ý giai điệu/hợp âm cơ bản, mô tả video YouTube ngắn.',
+  'khoa-hoc': 'BÀI GIẢNG: mục tiêu học, 5–8 phần nội dung, ví dụ thực tế, 5 câu hỏi kiểm tra có đáp án, gợi ý slide.',
+  'ghi-chu': 'GHI CHÚ TƯ LIỆU: tóm tắt 5 ý, điều cần kiểm chứng, có thể dùng cho kênh/chủ đề nào.'
+};
+function aiDraft_(r0, g, vid, src) {
+  if (!hasAi_()) throw new Error('Chưa nhập API key AI (Kết nối › Cài đặt AI).');
+  const ch = rows_('channels').find(c => c.key === r0.key) || {}, pil = rows_('pillars').find(p => p.key === r0.key && p.pillar_id === r0.pillar_id) || {};
+  let outline = [], meta = []; try { outline = JSON.parse(r0.outline || '[]'); meta = JSON.parse(r0.links || '[]'); } catch (e) { }
+  const prompt = 'Bạn viết cho kênh "' + (ch.name || '') + '". Định hướng kênh: ' + (ch.note || '') + '\n' + voiceInstr_(ch, vid) + (pil.name ? '\nTrụ cột: ' + pil.name + ' – ' + pil.desc : '') +
+    '\nÝ tưởng: ' + r0.title + '\nNội dung gốc: """' + String(r0.text || '').slice(0, 3000) + '"""' + (outline.length ? '\nDàn ý: ' + outline.join(' / ') : '') +
+    (meta.length ? '\nNguồn kèm: ' + meta.map(m => m.title + ' ' + m.url).join(' ; ') : '') +
+    (src ? '\n\nDỰA TRÊN BÀI ĐÃ CÓ (' + (IDEA_GOALS[src.goal] || src.goal) + ') – giữ ý chính, số liệu và nguồn, chuyển sang dạng mới:\n"""' + String(src.body || '').slice(0, 20000) + '"""' : '') +
+    '\n\nHãy soạn ' + POST_HOW[g] + '\nViết tiếng Việt tự nhiên, đúng giọng kênh, không bịa số liệu/nghiên cứu; chỗ cần số liệu thì ghi [cần nguồn]. Trình bày bằng tiêu đề và gạch đầu dòng, không dùng bảng.';
+  let d = aiCall_(prompt, [], { max_tokens: 8000, cont: 2 });
+  if (AI_TRUNC_) d += '\n\n[… bản nháp dài quá giới hạn nên bị cắt ở đây – bấm "Viết bài mới" hoặc chọn model khác]';
+  return d.slice(0, 45000);
+}
+
+// Ghi chú gợi ý ảnh trong bài: [Ảnh: …], [Hình minh hoạ: …], dòng "Gợi ý ảnh: …", "(Ảnh: …)"
+const IMG_NOTE_RE = /\[(?:ảnh|hình|hình ảnh|ảnh minh (?:hoạ|họa)|hình minh (?:hoạ|họa)|minh (?:hoạ|họa)|gợi ý (?:ảnh|hình)(?: minh (?:hoạ|họa))?)\s*[:：][^\]\n]*\]|\((?:ảnh|hình|hình ảnh|gợi ý (?:ảnh|hình))\s*[:：][^)\n]*\)/gi;
+const IMG_NOTE_LINE = /^\s*[*_>-]*\s*(?:🖼️?|📷)?\s*\**(?:gợi ý (?:ảnh|hình)(?: minh (?:hoạ|họa))?|ảnh minh (?:hoạ|họa)|hình minh (?:hoạ|họa)|ảnh kèm|ý tưởng ảnh)\**\s*[:：].*$/gim;
+function imgNotes_(md) { return (String(md).match(IMG_NOTE_RE) || []).concat(String(md).match(IMG_NOTE_LINE) || []); }
+function stripImgNotes_(md) { return String(md).replace(IMG_NOTE_LINE, '').replace(IMG_NOTE_RE, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n'); }
+
+// Làm sạch SVG do AI vẽ: bỏ script, sự kiện, foreignObject, liên kết ngoài
+function cleanSvg_(s) {
+  const m = String(s || '').match(/<svg[\s\S]*<\/svg>/i); if (!m) throw new Error('AI chưa vẽ được hình – thử lại.');
+  let v = m[0].replace(/<(script|foreignObject|iframe|object|embed|image|animate\w*|set)\b[^>]*\/>/gi, '').replace(/<(script|foreignObject|iframe|object|embed|image|animate\w*|set)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<\/?(script|foreignObject|iframe|object|embed|image|a|use)\b[^>]*>/gi, '')
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\s(?:xlink:)?href\s*=\s*("[^"]*"|'[^']*')/gi, '')
+    .replace(/url\(\s*['"]?(?!#)[^)]*\)/gi, 'none').replace(/javascript:/gi, '').replace(/<!--[\s\S]*?-->/g, '');
+  if (!/^<svg[^>]*viewBox/i.test(v)) v = v.replace(/^<svg/i, '<svg viewBox="0 0 800 450"');
+  v = v.replace(/^<svg([^>]*)>/i, (x, a) => '<svg' + a.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*'|\S+)/gi, '') + ' role="img">');
+  if (v.length > 40000) throw new Error('Hình quá phức tạp – thử lại với mô tả gọn hơn.');
+  return v;
+}
+// AI vẽ hình minh hoạ 2D cho một ghi chú ảnh. Trả SVG đã làm sạch (ứng dụng đặt vào bài dạng khối ```svg).
+function drawFigure(postId, note) {
+  if (!hasAi_()) throw new Error('Chưa nhập API key AI (Kết nối › Cài đặt AI).');
+  const r = getPostRow_(postId), ch = rows_('channels').find(c => c.key === r.key) || {};
+  note = String(note || '').replace(/^\[|\]$/g, '').slice(0, 500);
+  const prompt = 'Vẽ MỘT hình minh hoạ 2D dạng SVG cho bài viết "' + r.title + '" của trang "' + (ch.name || '') + '".\nYêu cầu hình: ' + note +
+    '\n\nQuy tắc: chỉ trả về đúng một thẻ <svg viewBox="0 0 800 450" xmlns="http://www.w3.org/2000/svg">…</svg>, không giải thích. Phong cách phẳng, sạch, dễ hiểu trên điện thoại; màu chủ đạo ' + (ch.color || '#0F8A5F') +
+    ' trên nền sáng; chữ tiếng Việt ngắn (font-family="sans-serif", cỡ ≥ 22); không dùng ảnh ngoài, không script, không liên kết; có thể dùng hình khối, mũi tên, biểu tượng đơn giản, sơ đồ các bước. Không vẽ người thật, logo, nhân vật có bản quyền. Không ghi số liệu nếu yêu cầu không có.';
+  return cleanSvg_(aiCall_(prompt, [], { max_tokens: 6000 }));
+}
+// Gói đăng YouTube từ một kịch bản: tiêu đề, mô tả (kèm link bài web), thẻ, chữ ảnh bìa. Lưu vào bài (pack).
+function ytPack(postId) {
+  if (!hasAi_()) throw new Error('Chưa nhập API key AI (Kết nối › Cài đặt AI).');
+  const r = getPostRow_(postId), ch = rows_('channels').find(c => c.key === r.key) || {};
+  const web = rows_('posts').filter(p => p.idea_id === r.idea_id && p.web_url).map(p => p.web_url)[0] || '';
+  const a = aiJson_('Từ kịch bản dưới đây của kênh "' + (ch.name || '') + '" (' + (ch.handle || '') + '), soạn GÓI ĐĂNG YOUTUBE. Trả JSON đúng dạng: {"title":"≤ 95 ký tự, hấp dẫn, không giật tít","titles":["2 phương án khác"],"description":"mô tả 120–250 chữ: 2 câu đầu nêu giá trị, các mốc thời gian nếu kịch bản có đoạn rõ (00:00 …), lời kêu gọi đăng ký' + (web ? ', dòng \\"📖 Bài viết đầy đủ: ' + web + '\\"' : '') + (ch.website ? ', dòng \\"🌐 ' + ch.website + '\\"' : '') + '","tags":["8–12 thẻ"],"hashtags":["3 hashtag #"],"thumb":"chữ trên ảnh bìa ≤ 5 từ"}. Không bịa số liệu.\n' +
+    'Định hướng kênh: ' + (ch.note || '') + '\n\nKỊCH BẢN:\n"""' + String(r.body || '').slice(0, 20000) + '"""', [], 2500);
+  const pack = { title: String(a.title || '').slice(0, 100), titles: (a.titles || []).slice(0, 3).map(x => String(x).slice(0, 100)), description: String(a.description || '').slice(0, 4900),
+    tags: (a.tags || []).slice(0, 15).map(x => String(x).replace(/^#/, '').slice(0, 40)), hashtags: (a.hashtags || []).slice(0, 5).map(x => '#' + String(x).replace(/^#/, '').replace(/\s+/g, '')), thumb: String(a.thumb || '').slice(0, 60), web: web, at: new Date().toISOString() };
+  pack.description += '\n\n' + pack.hashtags.join(' ') + '\n#' + r.idea_id;
+  return withLock_(() => { const x = getPostRow_(postId); x.pack = JSON.stringify(pack); x.updated = new Date(); putRow_('posts', x); return postOut_(x, true); });
+}
+
+
+/**
+ * LA BÀN KÊNH (LBK) – phần 9: TRANG WEB CỦA KÊNH (lần 26).
+ * Quét kho GitHub của trang (chỉ đọc): mọi trang .html, tiêu đề, mô tả, ảnh chia sẻ, có trong sitemap không,
+ * bài do LBK đăng hay làm tay, khu/ứng dụng con; lượt xem + thích từ bộ đếm (Worker); lỗi cần sửa.
+ * Kết quả lưu tab "web_pages" + Script Property SITE_<key> → ứng dụng đọc nhanh, bấm "Quét lại" khi cần.
+ */
+const SITE_DEM = { gm: ['https://hlv-dem.nddzungx.workers.dev', 'gieomam'], hlv: ['https://hlv-dem.nddzungx.workers.dev', 'home'], bep: ['https://bep-dem.nddzungx.workers.dev', 'home'] };
+const SITE_SKIP = /(^|\/)(_[^/]*|node_modules|nha-chung|counter|tools|docs|\.github|vendor|lib)\//i;
+
+function ghGet_(path) { // GitHub API: có token thì dùng, không thì gọi ẩn danh (kho công khai)
+  if (ghTok_()) return gh_('get', path);
+  const r = UrlFetchApp.fetch('https://api.github.com' + path, { muteHttpExceptions: true, headers: { Accept: 'application/vnd.github+json' } });
+  if (r.getResponseCode() >= 400) throw new Error('GitHub ' + r.getResponseCode() + ' – nhập GitHub token ở Kết nối để quét ổn định hơn.');
+  return JSON.parse(r.getContentText());
+}
+function pickMeta_(h, re) { const m = String(h).match(re); return m ? m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim() : ''; }
+
+function siteScan(key) {
+  const S = WEB_SITES[key]; if (!S) throw new Error('Kênh "' + key + '" chưa có trang web.');
+  const tree = ghGet_('/repos/' + S.repo + '/git/trees/' + S.branch + '?recursive=1');
+  const files = (tree.tree || []).filter(f => f.type === 'blob').map(f => f.path);
+  const htmls = files.filter(p => /\.html$/i.test(p) && !SITE_SKIP.test(p) && !/(^|\/)(404|google[\w-]*)\.html$/i.test(p)).slice(0, 150);
+  const sm = ghRead_(S.repo, S.branch, 'sitemap.xml') || '', inSm = {};
+  (sm.match(/<url>[\s\S]*?<\/url>/g) || []).forEach(u => { const l = pickMeta_(u, /<loc>([^<]+)<\/loc>/), m = pickMeta_(u, /<lastmod>([^<]+)<\/lastmod>/); if (l) inSm[l.replace(/index\.html$/, '')] = m || '?'; });
+  postSheet_(); const byUrl = {}; rows_('posts').forEach(p => { if (p.web_url) byUrl[p.web_url] = p.id; });
+  // đọc nội dung các trang (song song, nhóm 25)
+  const html = {};
+  for (let i = 0; i < htmls.length; i += 25) {
+    const grp = htmls.slice(i, i + 25), rs = UrlFetchApp.fetchAll(grp.map(p => ({ url: 'https://raw.githubusercontent.com/' + S.repo + '/' + S.branch + '/' + encodeURI(p), muteHttpExceptions: true })));
+    rs.forEach((r, k) => { html[grp[k]] = r.getResponseCode() === 200 ? r.getContentText('UTF-8').slice(0, 60000) : ''; });
+  }
+  const now = new Date(), pages = htmls.map(p => {
+    const h = html[p] || '', url = S.base + p.replace(/index\.html$/, ''), canon = S.base + p;
+    const title = pickMeta_(h, /<title[^>]*>([\s\S]*?)<\/title>/i).replace(/\s*[|–-]\s*(Gieo Mầm Sức Khỏe|Bếp Cô Kỹ|HLV[^|]*)$/i, '');
+    const desc = pickMeta_(h, /<meta\s+name=["']description["']\s+content=["']([^"']*)["']/i);
+    const og = pickMeta_(h, /<meta\s+property=["']og:image["']\s+content=["']([^"']*)["']/i);
+    const canonAt = pickMeta_(h, /<link\s+rel=["']canonical["']\s+href=["']([^"']*)["']/i);
+    const moved = /http-equiv=["']refresh["']/i.test(h) || (canonAt && canonAt.indexOf(S.base) !== 0 && /^https?:/.test(canonAt));
+    const noindex = /<meta\s+name=["']robots["'][^>]*noindex/i.test(h);
+    const lbk = byUrl[canon] || (/bài đăng từ La Bàn Kênh/.test(h) ? '?' : '');
+    const inDir = p.indexOf(S.dir + '/') === 0, base = p.split('/').pop();
+    let kind = moved ? 'chuyen' : lbk ? 'lbk' : p === 'index.html' ? 'trang-chu' : inDir && /^(index|moi)\.html$/.test(base) ? 'muc-luc' : inDir ? 'bai' : /index\.html$/.test(p) ? 'khu' : 'trang';
+    const iss = [];
+    if (kind !== 'chuyen') {
+      if (!title) iss.push('thiếu tiêu đề');
+      if (!desc) iss.push('thiếu mô tả'); else if (desc.length > 170) iss.push('mô tả dài (' + desc.length + ' ký tự)');
+      if ((kind === 'bai' || kind === 'lbk') && !og) iss.push('thiếu ảnh chia sẻ');
+      if (!noindex && !(url in inSm) && !(canon in inSm)) iss.push('chưa có trong sitemap');
+    }
+    return { key: key, path: p, url: url, title: title || p, desc: desc.slice(0, 300), kind: kind, og: og ? 'co' : '', lastmod: inSm[url] || inSm[canon] || '', in_sitemap: (url in inSm || canon in inSm) ? 'co' : '',
+      issues: iss.join('; '), views: '', likes: '', post_id: lbk === '?' ? '' : lbk, updated: now };
+  });
+  // lượt xem / thích từ bộ đếm
+  const D0 = SITE_DEM[key], slugPages = pages.filter(x => x.kind === 'bai' || x.kind === 'lbk' || x.kind === 'chuyen');
+  if (D0) {
+    for (let i = 0; i < slugPages.length; i += 40) {
+      const grp = slugPages.slice(i, i + 40), slugs = grp.map(x => x.path.split('/').pop().replace(/\.html$/, ''));
+      try { const r = UrlFetchApp.fetch(D0[0] + '/post/stats?slugs=' + encodeURIComponent(slugs.join(',')), { muteHttpExceptions: true });
+        if (r.getResponseCode() === 200) { const j = JSON.parse(r.getContentText()); grp.forEach((x, k) => { const s = j[slugs[k]]; if (s) { x.views = s.views || 0; x.likes = s.likes || 0; } }); } } catch (e) { }
+    }
+  }
+  // tình trạng chung của trang
+  const site = { at: now.toISOString(), pages: pages.length, issues: [] };
+  if (D0) { try { const r = UrlFetchApp.fetch(D0[0] + '/stats?site=' + D0[1], { muteHttpExceptions: true }); if (r.getResponseCode() === 200) { const j = JSON.parse(r.getContentText()); site.today = j.today; site.total = j.total; site.online = j.online; } } catch (e) { } }
+  if (!sm) site.issues.push('Chưa có sitemap.xml.');
+  if (files.indexOf('robots.txt') < 0) site.issues.push('Chưa có robots.txt.');
+  const home = html['index.html'] || '';
+  if (S.kind === 'nha' && files.indexOf(S.dir + '/moi.html') >= 0 && home && home.indexOf(S.dir + '/moi.html') < 0) site.issues.push('Trang chủ chưa có lối vào trang "Bài mới" (' + S.dir + '/moi.html) – người xem không thấy bài LBK đăng.');
+  if (S.kind === 'bep' && home && home.indexOf('kien-thuc/') < 0) site.issues.push('Trang chủ chưa có lối vào Kiến thức bếp.');
+  withLock_(() => {
+    let s = sh_('web_pages'); if (!s) { s = ss_().insertSheet('web_pages'); s.getRange(1, 1, 1, LBK_TABS.web_pages.length).setValues([LBK_TABS.web_pages]).setFontWeight('bold'); s.setFrozenRows(1); }
+    writeAll_('web_pages', rows_('web_pages').filter(r => r.key !== key).concat(pages));
+    P_().setProperty('SITE_' + key, JSON.stringify(site));
+  });
+  return siteOverview(key);
+}
+function siteOverview(key) {
+  const S = WEB_SITES[key]; if (!S) throw new Error('Kênh "' + key + '" chưa có trang web.');
+  let site = null; try { site = JSON.parse(P_().getProperty('SITE_' + key) || 'null'); } catch (e) { }
+  const pages = sh_('web_pages') ? rows_('web_pages').filter(r => r.key === key).map(r => { const o = clean_(r); o.views = o.views === '' ? null : +o.views; o.likes = o.likes === '' ? null : +o.likes; return o; }) : [];
+  return { key: key, base: S.base, repo: S.repo, site: site, pages: pages };
 }
 
 
